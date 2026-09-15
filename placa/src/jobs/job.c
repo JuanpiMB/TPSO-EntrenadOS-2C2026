@@ -1,6 +1,7 @@
 #include "job.h"
 #include <stdlib.h>
 #include <pthread.h>
+#include "memoria.c"
 
 static t_list* jobs;                    // lista de t_job*, PRIVADA a este .c
 static pthread_mutex_t mutex_jobs = PTHREAD_MUTEX_INITIALIZER;
@@ -56,4 +57,95 @@ void eliminar_job(t_job* job) {
     free(job->tabla_paginas);
     free(job->path_pseudocodigo);
     free(job);
+}
+
+
+
+int asignar_espacio(int jid, int tamanio) {
+    t_job* job = buscar_job(jid);
+    if (job == NULL) return -1;
+
+    int cant_paginas_nuevas = (int) ceil((double) tamanio / tam_pagina);
+
+    pthread_mutex_lock(&job->mutex_tabla);
+
+    // 1. Verificar espacio en el Offload
+    if (!offload_tiene_espacio(cant_paginas_nuevas)) {
+        pthread_mutex_unlock(&job->mutex_tabla);
+        return -1;   // avisa al planificador
+    }
+
+    int pagina_inicio = job->cantidad_paginas;
+
+    // 2. Agrandar la tabla de páginas
+    job->tabla_paginas = realloc(job->tabla_paginas,
+        sizeof(t_entrada_pagina) * (job->cantidad_paginas + cant_paginas_nuevas));
+
+    for (int i = 0; i < cant_paginas_nuevas; i++) {
+        int idx = pagina_inicio + i;
+        job->tabla_paginas[idx].numero_pagina = idx;
+        job->tabla_paginas[idx].numero_marco  = -1;
+        job->tabla_paginas[idx].presente      = false;
+        job->tabla_paginas[idx].uso           = false;
+        job->tabla_paginas[idx].modificado    = false;
+        job->tabla_paginas[idx].lockeada      = false;
+        job->tabla_paginas[idx].ultimo_uso    = 0;
+
+        // 3. Reservar el espacio de esta página en el Offload
+        offload_reservar_pagina(jid, idx);
+    }
+
+    job->cantidad_paginas += cant_paginas_nuevas;
+
+    pthread_mutex_unlock(&job->mutex_tabla);
+
+    int direccion_logica_inicio = pagina_inicio * tam_pagina;
+
+
+    return direccion_logica_inicio;
+}
+
+
+bool liberar_espacio(int jid, int direccion_logica) {
+    t_job* job = buscar_job(jid);
+    if (job == NULL) return false;
+
+    int pagina_inicio = direccion_logica / tam_pagina;
+
+    pthread_mutex_lock(&job->mutex_tabla);
+
+    
+    int i = 0;
+
+    // POR LO QUE ENTENDI DEL ENUNCIADO, LIBERAR_ESPACIO() TIENE QUE LIBERAR TODO EL ESPACIO DEL JOB
+    // NO ENTENDI PORQUE PASA LA DIRECCION LOGICA POR PARAMETRO
+
+    while (&job->tabla_paginas[i]){  // !!!REVISAR VALIDACION!!!      LA IDEA ES QUE RECORRA HASTA QUE LLEGUE A LA ULTIMA PAGINA DE LA TABLA DE PAGINAS
+        t_entrada_pagina* entrada = &job->tabla_paginas[i];
+        if (entrada->presente) {
+            liberar_marco(entrada->numero_marco);
+            entrada->presente = false;
+            entrada->numero_marco = -1;
+        }
+        offload_liberar_pagina(jid, i);
+
+        i+=1;
+    }
+
+    pthread_mutex_unlock(&job->mutex_tabla);
+    return true;
+}
+
+
+
+int obtener_marco(int jid, int numero_pagina){
+    t_job* job = buscar_job(jid);
+
+    t_entrada_pagina* pagina = &job->tabla_paginas[numero_pagina];
+    if(pagina->presente && pagina->numero_marco > -1){
+        return pagina->numero_marco;
+    }
+    return -1;  // !!!!!!!!!!PAGE FAULT!!!!!!!!!!
+
+    
 }
