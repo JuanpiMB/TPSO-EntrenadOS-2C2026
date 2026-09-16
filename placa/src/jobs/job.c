@@ -2,7 +2,9 @@
 #include <stdlib.h>
 #include <pthread.h>
 
-#include "memoria.c"
+#include "memoria/memoria.h"
+#include "ofload/ofload.h"
+#include "utilsPlaca/configPlaca.h"
 
 static t_list* jobs;                    // lista de t_job*, PRIVADA a este .c
 static pthread_mutex_t mutex_jobs = PTHREAD_MUTEX_INITIALIZER;
@@ -53,7 +55,10 @@ t_job* buscar_job(int jid) {
     return encontrado;
 }
 
-void eliminar_job(t_job* job) {
+
+// REVISAR!!!! FALTA LIBERAR OFLOAD !!!!!!!!!
+void finalizar_job(int jid) {
+    t_job* job = buscar_job(jid);
     pthread_mutex_destroy(&job->mutex_tabla);
     free(job->tabla_paginas);
     free(job->path_pseudocodigo);
@@ -148,4 +153,45 @@ int obtener_marco(int jid, int numero_pagina){
     return -1;  // !!!!!!!!!!PAGE FAULT!!!!!!!!!!
 
     
+}
+
+
+
+void cargar_pagina(int jid, int nro_pagina) {
+    t_job* job = buscar_job(jid);
+    if (job == NULL) return; // manejar error, ver abajo
+
+    // 1. Conseguir marco (o hacer reemplazo si no hay libres)
+    int marco = obtener_marco_libre();
+    if (marco == -1) {
+        marco = ejecutar_reemplazo();   // elige víctima, la baja a Offload si hace falta, devuelve el marco
+    }
+
+    // 2. Traer el contenido desde el Offload
+    void* contenido = malloc(tam_pagina);
+    offload_leer_pagina(jid, nro_pagina, contenido);  // adentro aplica RETARDO_OFFLOAD
+
+    // 3. Copiarlo a memoria física
+    escribir_memoria(contenido, marco * tam_pagina, tam_pagina);
+    free(contenido);
+
+    // 4. Actualizar la tabla de páginas de ESTE Job
+    pthread_mutex_lock(&job->mutex_tabla);
+    t_entrada_pagina* entrada = &job->tabla_paginas[nro_pagina];
+    entrada->numero_marco = marco;
+    entrada->presente     = true;
+    entrada->uso          = true;
+    entrada->modificado   = false;   // recién llegada, todavía no la escribieron
+    entrada->ultimo_uso   = proximo_acceso();
+    pthread_mutex_unlock(&job->mutex_tabla);
+
+    log_info(loggerPLACA, "## JID: %d - Subida a Memoria - Página: %d - Marco: %d",
+             jid, nro_pagina, marco);
+
+    //usleep(retardo_memoria * 1000);   // antes de responder al Planificador
+}
+
+
+int proximo_acceso(){
+    return -1;
 }

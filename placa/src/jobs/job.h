@@ -25,6 +25,8 @@ typedef struct {
 
 void crear_job(int jid, char* path_pseudocodigo);
 t_job* buscar_job(int jid);
-void eliminar_job(int jid);
+void finalizar_job(int jid);
+
+void cargar_pagina(int jid, int nro_pagina);
 
 #endif

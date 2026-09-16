@@ -3,6 +3,11 @@
 #include <string.h>
 #include <pthread.h>
 
+
+
+#include "jobs/job.h"
+#include "utilsPlaca/configPlaca.h"
+
 static void* memoria_usuario;   
 static int tam_memoria;
 static int tam_pagina;
@@ -59,4 +64,37 @@ int cantidad_marcos_libres(void) {
     for (int i = 0; i < cant_marcos; i++)
         if (!marcos_ocupados[i]) libres++;
     return libres;
+}
+
+
+
+int ejecutar_reemplazo(void) {
+    t_job* job_victima;
+    t_entrada_pagina* victima = elegir_victima(&job_victima);  // LRU o Clock-M
+
+    int marco = victima->numero_marco;
+
+    if (victima->modificado) {
+        void* contenido = malloc(tam_pagina);
+        leer_memoria(contenido, marco * tam_pagina, tam_pagina);
+        offload_escribir_pagina(job_victima->jid, victima->numero_pagina, contenido);
+        free(contenido);
+
+        log_info(loggerPLACA, "## JID: %d - Bajada al Offload - Página: %d",
+                 job_victima->jid, victima->numero_pagina);
+    }
+
+    log_info(loggerPLACA, "## Reemplazo - Marco: %d - JID Víctima: %d - Página Víctima: %d",
+             marco, job_victima->jid, victima->numero_pagina);
+
+    victima->presente     = false;
+    victima->numero_marco = -1;
+
+    return marco;   // se reutiliza directo, sin pasar por el bitmap de marcos
+}
+
+
+
+t_entrada_pagina* elegir_victima(t_job* job){
+    return job-> tabla_paginas;
 }
