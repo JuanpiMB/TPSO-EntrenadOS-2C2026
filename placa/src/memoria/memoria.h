@@ -1,26 +1,29 @@
 #ifndef MEMORIA_H_
 #define MEMORIA_H_
 
+#include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include "jobs/job.h"
 
-static int tam_pagina;
-
-
-void inicializar_memoria(int tam_memoria, int tam_pagina);
+// Inicialización y limpieza
+void inicializar_memoria(uint32_t tam_memoria, uint32_t tam_pagina);
 void destruir_memoria(void);
 
+// Gestión de marcos
 int obtener_marco_libre(void);         
-void liberar_marco(int nro_marco);
+void liberar_marco(uint32_t nro_marco);
 
-void leer_memoria(void* destino, int direccion_fisica, int tamanio);
-void escribir_memoria(void* origen, int direccion_fisica, int tamanio);
-
-int cantidad_marcos_libres(void);
-int cantidad_marcos_totales(void);
+// Lectura y escritura en memoria física
+void leer_memoria(void* destino, uint32_t direccion_fisica, uint32_t tamanio);
+void escribir_memoria(void* origen, uint32_t direccion_fisica, uint32_t tamanio);
 
 
+uint32_t cantidad_marcos_libres(void);
+uint32_t cantidad_marcos_totales(void);
+
+// Reemplazo de páginas
 int ejecutar_reemplazo(void);
-t_entrada_pagina* elegir_victima(t_job* job);
+t_entrada_pagina* elegir_victima(t_job** job);
 
-#endif
+#endif /* MEMORIA_H_ */

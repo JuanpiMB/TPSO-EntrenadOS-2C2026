@@ -21,6 +21,7 @@ int main(int argc, char* argv[]) {
     // 3. Iniciar RAM
     
     inicializar_memoria(configPLACA->tam_memoria, configPLACA->tam_pagina);
+    inicializar_jobs();
 
 
     // 4. Aceptar conexiones
@@ -38,38 +39,59 @@ int main(int argc, char* argv[]) {
     liberar_config();
     return 0;
 }
- 
+
 void* atender_cliente(void* arg) {
     int socket_cliente = *((int*)arg);
     free(arg);
     
 
+    while (1) {
+            op_code cod = recibir_operacion(socket_cliente);
+            if (cod == -1) {
+                // El cliente se desconectó
+                log_info(loggerPLACA, "Cliente desconectado del socket %d", socket_cliente);
+                break;
+            }
 
-    op_code cod = recibir_operacion(socket_cliente);
-    t_paquete* resp;
+        t_paquete* resp = NULL;
  
-    switch (cod) {
-        case HANDSHAKE_PLANIFICADOR:
-            resp = crear_paquete(HANDSHAKE_OK);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            log_info(loggerPLACA, "## Módulo: Planificador");
-            break;
- 
-        case HANDSHAKE_CORE:
-            resp = crear_paquete(HANDSHAKE_OK);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            log_info(loggerPLACA, "## Módulo: Core");
-            break;
- 
-        default:
-            log_warning(loggerPLACA, "Conexión desconocida - op: %d", cod);
-            resp = crear_paquete(HANDSHAKE_ERROR);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            break;
+        switch (cod) {
+            case HANDSHAKE_PLANIFICADOR:
+                resp = crear_paquete(HANDSHAKE_OK);
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                log_info(loggerPLACA, "## Módulo: Planificador");
+                break;
+    
+            case HANDSHAKE_CORE:
+                resp = crear_paquete(HANDSHAKE_OK);
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                log_info(loggerPLACA, "## Módulo: Core");
+                break;
+
+            case PLAN_PLACA_CREAR_JOB:
+                t_list* valores = recibir_paquete(socket_cliente);
+                
+                uint32_t jid = *(uint32_t*) list_get(valores, 0);
+                char* path = (char*) list_get(valores, 1);
+                
+                jid = crear_job(jid,path);
+
+                log_info(loggerPLACA, "## JID: %d - Job Creado",jid);
+
+                list_destroy_and_destroy_elements(valores, free);
+                break;
+
+            default:
+                log_warning(loggerPLACA, "Conexión desconocida - op: %d", cod);
+                resp = crear_paquete(HANDSHAKE_ERROR);
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                break;
+        }
     }
-     
+    
+    close(socket_cliente);
     return NULL;
 }
