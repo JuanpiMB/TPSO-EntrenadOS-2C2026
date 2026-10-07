@@ -43,33 +43,25 @@ typedef struct Core {
     int socket;
     int identificador;
     bool ocupado;
-    int pid_actual;
-    pthread_mutex_t mutex_envio;//para que se envie solo un paquete a la vez
-    bool ejecutando_activamente;  // true solo mientras hay ciclo de instrucciones corriendo de verdad
+    int jid_actual;
+    pthread_mutex_t mutex_envio; //para que se envie solo un paquete a la vez
+    bool ejecutando_activamente;  //true solo mientras hay ciclo de instrucciones corriendo de verdad
 } t_core;
 
 typedef struct Storage{
     int socket;
 } t_storage;
 
-typedef struct {
-    t_list* lista_new;
-    t_list* lista_ready;
-    t_list* lista_exec;
-    t_list* lista_exit;
-    t_list* lista_block;
-} t_estados;
-
 typedef enum{
-    FIFO,
-    ROUND_ROBIN,
-    HRRN,
+    FIFO = 1000,
+    ROUND_ROBIN = 1001,
+    HRRN = 1002,
 } t_algoritmo_planificacion;
 
 
 typedef struct {
     uint32_t pc;
-    uint32_t p[6];
+    uint32_t p0, p1, p2, p3, p4, p5;
     uint32_t ax, bx, cx, dx;
     uint32_t e1, e2, e3;
 } t_registros;
@@ -84,7 +76,6 @@ typedef enum{
 
 
 typedef struct {
-
     // Info para el job como tal
     uint32_t jid;
     t_estado_job estado;
@@ -113,34 +104,25 @@ typedef struct {
     t_queue* cola_bloqueados;  // t_pcb* en orden FIFO de solicitud
 } t_mutex;
 
-//extern t_cola_prioridades** colas_multinivel;
-extern int cantidad_prioridades;
 
 // Variables globales
-extern t_log* logger; // Logger del proceso storage.
-extern t_configuracion* configuracion; // Configuracion del proceso storage.
+extern t_log* loggerStorage; // Logger del proceso storage.
+extern t_configuracion* configuracionStorage; // Configuracion del proceso storage.
 extern t_log* logger_debug; // Logger para debug.}
-extern t_dictionary* diccionario_pcb;
+extern t_dictionary* diccionario_job;
 extern t_estados* estados;
-extern t_list* lista_cores; // Lista de CPUs conectadas al kernel.
-extern t_kernel_memory* kernel_memory; // Estructura para la conexión con Kernel Memory.
-extern int proximo_pid; // Variable para asignar el próximo PID disponible.
-extern bool compactando;
-extern int cpus_pendientes_compactacion;
+extern t_list* lista_cores; // Lista de CPUs conectadas al planificador.
+extern t_storage* storage; // Estructura para la conexión con storage.
+extern int proximo_jid; // Variable para asignar el próximo PID disponible.
 
 //semaforos
 extern sem_t sem_planificador_listo; //semaforo para indicar que el planificador corto plazo leyo el algoritmo de planificacion y esta listo
-extern sem_t sem_cpus_libres; // Semáforo para indicar la cantidad de CPUs libres
+extern sem_t sem_cores_libres; // Semáforo para indicar la cantidad de cores libres
 extern sem_t sem_ready; // Semáforo para indicar la cantidad de procesos en READY
 extern sem_t sem_new; // Semáforo para indicar la cantidad de procesos en NEW
-extern sem_t sem_fin_compactacion;//semaforo que indica el fin de la compactacion
-extern pthread_mutex_t mutex_ready; // Mutex para proteger el acceso a la lista de READY
-extern pthread_mutex_t mutex_exec; // Mutex para proteger el acceso a la lista de EXEC
-extern pthread_mutex_t mutex_cpus; // Mutex para proteger el acceso a la lista de CPUs
-extern pthread_mutex_t mutex_new; // Mutex para proteger el acceso a la lista de NEW
-extern pthread_mutex_t mutex_block; // Mutex para proteger el acceso a la lista de BLOCK
-extern pthread_mutex_t mutex_pid; //mutex para indicar que se va a escribir el pid
-extern pthread_mutex_t mutex_compactando;//mutex para proteger el bool de compactacion
-extern pthread_mutex_t mutex_compactacion_pendiente;//mutex para proteger la cantidad de cpus pendientes de compactacion
+extern sem_t sem_multiprogramacion;//semaforo que indica que se cargo el grado de multiprogramacion
+extern pthread_mutex_t mutex_estados; // Mutex para proteger el acceso a la lista de estados
+extern pthread_mutex_t mutex_placa; // Mutex para proteger la comunicacion con Placa
+
 
 #endif /* STRUCTURESPLANIFICADOR_H_ */

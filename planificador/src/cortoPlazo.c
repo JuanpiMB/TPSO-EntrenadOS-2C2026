@@ -15,7 +15,12 @@ void cancelar_timer_quantum(t_core* core);
 
 void* hilo_planificador_corto_plazo(void* args);
 
-int identificar_algoritmo_planificacion(char* algoritmo_planificacion);
+int identificar_algoritmo_planificacion(char* algoritmo_planificacion){
+    if (strcmp(algoritmo_planificacion, "FIFO") == 0) return FIFO;
+    else if (strcmp(algoritmo_planificacion, "RR") == 0) return ROUND_ROBIN;
+    else if (strcmp(algoritmo_planificacion, "HRRN") == 0) return HRRN;
+    else return -1;
+}
 
 pthread_t iniciar_hilo_planificador_corto_plazo();
 
@@ -27,13 +32,28 @@ t_core* obtener_core_libre();
 
 int cantidad_colas (t_list* algoritmos_colas);
 
-void encolar_en_ready(t_pcb* pcb);
+void encolar_en_ready(t_pcb* pcb){
+    pthread_mutex_lock(mutex_estados);
+    list_add(colas[READY], pcb);
+    pthread_mutex_unlock(mutex_estados);
+    log_info(logger, "## %d - Pasa a READY", pcb->pid);
+    sem_post(&sem_ready);
+}
 
-void encolar_en_ready_al_principio(t_pcb* pcb);
+void encolar_en_ready_al_principio(t_pcb* pcb){
+    pthread_mutex_lock(mutex_estados);
+    list_add_in_index(colas[READY], 0, pcb);
+    pthread_mutex_unlock(mutex_estados);
+    log_info(logger, "## %d - Pasa a READY", pcb->pid);
+    sem_post(&sem_ready);
+}
 
 // Busca (sin remover) un pcb por pid en EXEC o en la(s) cola(s) de Ready.
 // Devuelve NULL si no está en ninguna (ej: bloqueado esperando otro mutex, en SLEEP, en NEW, o ya no existe)
-t_pcb* buscar_pcb_activo(int pid);
+t_pcb* buscar_pcb_activo(int pid){
+    pthread_mutex_lock(mutex_estados);
+    for (int i = 0; i < list_size(lista_exec))
+}
 
 // Cambia la prioridad efectiva de un pcb y, si está físicamente sentado en una cola
 // de Multinivel, lo reubica a la cola correspondiente. Si está en EXEC, solo actualiza el campo.

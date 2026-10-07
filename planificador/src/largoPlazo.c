@@ -1,9 +1,18 @@
 #include "largoPlazo.h"
+#include "planificador.h"
+#include "utilsPlanificador/job.h"
 
-void* hilo_planificador_largo_plazo(void* args);
+void* hilo_largo_plazo(void* arg){
+    while(1){
+        sem_wait(&sem_new);
+        sem_wait(&sem_multiprogramacion);
 
-bool enviar_pcb_a_memoria(t_pcb* pcb, int socket_fd, t_log* logger);
+        pthread_mutex_lock(&mutex_estados);
+        t_job* job = lista_get(colas[NEW], 0);
+        cambiar_estado_lock(job, READY);
+        pthread_mutex_unlock(&mutex_estados);
 
-pthread_t iniciar_hilo_planificador_largo_plazo();
-
-void avisar_a_memoria_sacar_memoria(t_pcb* pcb);
+        sem_post(&sem_ready);
+    }
+    return NULL;
+}
