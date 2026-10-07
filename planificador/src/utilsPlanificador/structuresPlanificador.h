@@ -66,19 +66,45 @@ typedef enum{
     HRRN,
 } t_algoritmo_planificacion;
 
-typedef struct {
-    int pid;
-    int prioridad;
-    char* path_programa;
-    sem_t contexto_creado; //avisa que el memory creo el contexto
-    bool confirmacion_contexto_creado; //el resultado de la creacion (exitosa o no)
-} t_pcb;
 
-typedef struct{
-    t_queue* cola;
-    char algoritmos[5];
-    uint32_t quantum; //colas (algoritmos())
-} t_cola_prioridades;
+typedef struct {
+    uint32_t pc;
+    uint32_t p[6];
+    uint32_t ax, bx, cx, dx;
+    uint32_t e1, e2, e3;
+} t_registros;
+
+typedef enum{
+    NEW,
+    READY,
+    EXEC,
+    BLOCK,
+    EXIT,
+} t_estado_job;
+
+
+typedef struct {
+
+    // Info para el job como tal
+    uint32_t jid;
+    t_estado_job estado;
+    t_registros registros;
+    char* path;
+
+    // Datos para HRRN
+    double estimacion_prox_rafaga;
+    double ultima_rafaga;
+    int64_t arribo;
+
+    // Info para las metricas
+    int64_t tiempo_inicio;
+    int64_t tiempo_espera_ready;
+    int64_t tiempo_espera_new;
+    uint32_t cant_syscalls;
+    uint32_t cant_page_faults;
+    uint32_t cant_transiciones_ready_exec;
+    int64_t  ultimo_cambio_estado;   // para acumular tiempos en NEW y READY
+} t_job;
 
 typedef struct {
     char* nombre;
@@ -96,7 +122,7 @@ extern t_configuracion* configuracion; // Configuracion del proceso storage.
 extern t_log* logger_debug; // Logger para debug.}
 extern t_dictionary* diccionario_pcb;
 extern t_estados* estados;
-extern t_list* lista_cpus; // Lista de CPUs conectadas al kernel.
+extern t_list* lista_cores; // Lista de CPUs conectadas al kernel.
 extern t_kernel_memory* kernel_memory; // Estructura para la conexión con Kernel Memory.
 extern int proximo_pid; // Variable para asignar el próximo PID disponible.
 extern bool compactando;
