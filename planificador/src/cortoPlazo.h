@@ -1,14 +1,12 @@
 #ifndef CORTOPLAZO_H_
 #define CORTOPLAZO_H_
  
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <pthread.h>
- 
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
+#include <utils/utils.h>
+#include <utilsPlanificador/structuresPlanificador.h>
+#include <utils/tiempo.h>
 
 static void quantum_expirado(t_core* core);
 
@@ -32,18 +30,14 @@ t_core* obtener_core_libre();
 
 int cantidad_colas (t_list* algoritmos_colas);
 
-void encolar_en_ready(t_pcb* pcb);
+void encolar_en_ready(t_job* job);
 
-void encolar_en_ready_al_principio(t_pcb* pcb);
+void encolar_en_ready_al_principio(t_job* job);
 
-t_pcb* buscar_pcb_activo(int pid);
+t_job* buscar_job_activo(int jid);
 
-void reubicar_por_prioridad(t_pcb* pcb, int nueva_prioridad_efectiva);
+void reubicar_por_estimacion();
 
 t_core* buscar_core_menor_prioridad();
-
-void evaluar_desalojo_prioridad_ready(t_pcb* nuevo);
-
-void evaluar_desalojo_por_baja_prioridad_exec(t_pcb* pcb_bajado);
  
 #endif /* CORTOPLAZO_H_ */

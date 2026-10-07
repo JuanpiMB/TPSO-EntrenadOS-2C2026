@@ -5,19 +5,20 @@
 static uint32_t contador_jid = 0; // Variable para asignar el próximo JID disponible
 static pthread_mutex_t mutex_jid = PTHREAD_MUTEX_INITIALIZER; // Mutex para el acceso a contador de jid
 
-static uint32_t siguiente_jid(){
-    pthread_mutex_t lock(&mutex_jid);
+uint32_t siguiente_jid(){//REVISAR ESTA MAL
+    pthread_mutex_lock(&mutex_jid);
     uint32_t jid = contador_jid++; // Lo sumamos si o si porque el 0 es el JOB incial
+    pthread_mutex_unlock(&mutex_jid);
     return jid;
 }
 
 const char* estado_str(t_estado_job estado) {
     switch (estado) {
-        case NEW: return "NEW";
-        case READY: return "READY";
-        case EXEC: return "EXEC";
-        case BLOCK: return "BLOCK";
-        case EXIT: return "EXIT";
+        case JOB_NEW: return "NEW";
+        case JOB_READY: return "READY";
+        case JOB_EXEC: return "EXEC";
+        case JOB_BLOCK: return "BLOCK";
+        case JOB_EXIT: return "EXIT";
         default: return "UNKNOWN";
     }
     return "Estado DESCONOCIDO";
@@ -27,10 +28,10 @@ const char* estado_str(t_estado_job estado) {
 void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
     int64_t ahora = ahora_ms();
     int64_t tiempo_diferencia = ahora - job->ultimo_cambio_estado;
-    if (job->estado == NEW){
+    if (job->estado == JOB_NEW){
         job->tiempo_espera_new += tiempo_diferencia;
     }
-    if(job->estado == READY){
+    if(job->estado == JOB_READY){
         job->tiempo_espera_ready += tiempo_diferencia;
     }
 
@@ -39,8 +40,8 @@ void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
     list_remove_element(colas[job->estado], job);  // REVISAR ESTO!
     list_add(colas[nuevo], job);        // REVISAR ESTO!
 
-    if(nuevo == EXEC && job->estado == READY){
-        job->cantidad_trasiciones_ready_exec++;
+    if(nuevo == JOB_EXEC && job->estado == JOB_READY){
+        job->cant_transiciones_ready_exec++;
         job->nro_despacho++;
     }
 
@@ -53,11 +54,11 @@ void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
 void placa_solicitar(op_code op, uint32_t jid, char* path){
     pthread_mutex_lock(&mutex_placa);
     t_paquete* paquete = crear_paquete(op);
-    agregar_a_paquete(p, &jid, sizeof(uint32_t));
+    agregar_a_paquete(op, &jid, sizeof(uint32_t));
     if(path){
         agregar_a_paquete(paquete, path, strlen(path) + 1);
     }
-    enviar_paquete(paquete, socket_placa);
+    enviar_paquete(paquete, socket_placa);//revisar socket
     eliminar_paquete(paquete);
 
     int respuesta = recibir_operacion(socket_placa);
@@ -71,7 +72,7 @@ void placa_solicitar(op_code op, uint32_t jid, char* path){
 t_job* crear_job(char* path){
     t_job* job = calloc(1, sizeof(t_job));
     job->jid = siguiente_jid();
-    job->estado = NEW;
+    job->estado = JOB_NEW;
     job->path = strdup(path);
     job->estimacion_prox_rafaga = configPLAN->estimacion_inicial;
     job->tiempo_inicio = job->ultimo_cambio_estado = ahora_ms();
@@ -79,7 +80,7 @@ t_job* crear_job(char* path){
     placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path);
 
     pthread_mutex_lock(&mutex_estados);
-    list_add(colas[NEW], job);
+    list_add(colas[JOB_NEW], job);
     pthread_mutex_unlock(&mutex_estados);
 
     log_info(loggerPLAN, "## (%u) Se crea el Job - Estado: NEW", job->jid);
