@@ -8,8 +8,8 @@ void* hilo_largo_plazo(void* arg){
         sem_wait(&sem_multiprogramacion);
 
         pthread_mutex_lock(&mutex_estados);
-        t_job* job = lista_get(colas[NEW], 0);
-        cambiar_estado_lock(job, READY);
+        t_job* job = lista_get(colas[JOB_NEW], 0);
+        cambiar_estado_lock(job, JOB_READY);
         pthread_mutex_unlock(&mutex_estados);
 
         sem_post(&sem_ready);

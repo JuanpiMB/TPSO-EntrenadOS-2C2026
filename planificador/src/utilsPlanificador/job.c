@@ -37,14 +37,14 @@ void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
 
     log_info(loggerPLAN, "## <%u> Pasa del estado %s al estado %s", job->jid, estado_str(job->estado), estado_str(nuevo));
 
-    list_remove_element(colas[job->estado], job);  // REVISAR ESTO!
-    list_add(colas[nuevo], job);        // REVISAR ESTO!
-
+    list_remove_element(colas[job->estado], job);  
+    list_add(colas[nuevo], job);       
     if(nuevo == JOB_EXEC && job->estado == JOB_READY){
         job->cant_transiciones_ready_exec++;
         job->nro_despacho++;
     }
 
+    if(nuevo == JOB_READY) job->arribo = ahora; //es para HRRN
     job->estado = nuevo;
     job->ultimo_cambio_estado = ahora;
 }
@@ -63,7 +63,7 @@ void placa_solicitar(op_code op, uint32_t jid, char* path){
 
     int respuesta = recibir_operacion(socket_placa);
     if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(socket_placa), free);
-    if(respuesta != RESPUESTA_OK){
+    if(respuesta != PLACA_PLAN_RESPUESTA_OK){
         log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
     }
     pthread_mutex_unlock(&mutex_placa);
@@ -96,6 +96,6 @@ void loguear_fin_job(t_job* job, const char* motivo) {
         job->jid, motivo,
         (long)(ahora_ms() - job->tiempo_inicio),
         (long)job->tiempo_espera_ready, (long)job->tiempo_espera_new,
-        job->max_memoria_dinamica, job->cantidad_syscalls,
-        job->cantidad_pagefaults, job->cantidad_trans_ready_exec);
+        job->max_memoria_dinamica, job->cant_syscalls,
+        job->cant_page_faults, job->cant_transiciones_ready_exec);
 }

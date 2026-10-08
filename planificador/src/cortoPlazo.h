@@ -4,7 +4,7 @@
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
-#include <utils/utils.h>
+//#include <utils/utils.h>
 #include <utilsPlanificador/structuresPlanificador.h>
 #include <utils/tiempo.h>
 
@@ -41,3 +41,24 @@ void reubicar_por_estimacion();
 t_core* buscar_core_menor_prioridad();
  
 #endif /* CORTOPLAZO_H_ */
+
+
+
+/*
+#ifndef CORTOPLAZO_H_
+#define CORTOPLAZO_H_
+
+#include <utilsPlanificador/structuresPlanificador.h>
+
+void* hilo_planificador_corto_plazo(void* args);
+int identificar_algoritmo_planificacion(char* algoritmo_planificacion);
+
+typedef struct{
+    t_core* core;
+    t_job* job;
+    uint32_t despacho;
+} t_quantum;
+
+
+#endif /* CORTOPLAZO_H_ */
+*/

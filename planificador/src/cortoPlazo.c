@@ -48,8 +48,8 @@ void encolar_en_ready_al_principio(t_job* job){
     sem_post(&sem_ready);
 }
 
-// Busca (sin remover) un pcb por pid en EXEC o en la(s) cola(s) de Ready.
-// Devuelve NULL si no está en ninguna (ej: bloqueado esperando otro mutex, en SLEEP, en NEW, o ya no existe)
+// Busca (sin remover) un job por jid en EXEC o en la(s) cola(s) de Ready.
+// Devuelve NULL si no está en ninguna (ej: bloqueado esperando otro mutex, o ya no existe)
 t_job* buscar_job_activo(int jid){
     pthread_mutex_lock(&mutex_estados);
     for (int j = 1; j < 3; j++){ //EXEC es la cola de indice 1, y READY es la cola de indice 2
@@ -99,3 +99,90 @@ t_job* elegir_proximo_hrrn(void){
 }
 
 t_core* buscar_core_menor_prioridad();
+
+
+//-----------------------------otra forma de implementar-------------------------------------------
+
+// ANTES DE ESTA FUNCION HAY QUE TOMAR SI O SI EL MUTEX DE ESTADO
+static t_core* obtener_core_libre(void){
+    for(int i = 0; i < list_size(lista_cores); i++){
+        t_core* c = list_get(lista_cores, i);
+        if(c->ocupado == false) return c;
+    }
+    return NULL;
+}
+
+static void* timer_quantum_thread(void* arg){
+    t_quantum* q = arg; // es como si fuese un void* pero para pthreads
+    int ms = configPLAN->rr_quantum;
+
+    struct timespec ts ={
+        .tv_sec = ms/1000,
+        .tv_nsec = (ms%1000) * 1000000;
+    }
+
+    nanosleep(&ts, NULL);
+    pthread_mutex_lock(&mutex_estados);
+    if(q->job->estado == JOB_EXEC && q->job->nro_despacho == q->despacho){
+        uint32_t jid = q->job->jid;
+        t_paquete* paquete = crear_paquete(PLAN_CORE_INTERRUPCION);
+        agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
+        enviar_paquete(paquete, q->core->socket_interrupt);
+        eliminar_paquete(paquete);
+    }
+    pthread_mutex_unlock(&mutex_estados);
+    free(q);
+    return NULL;
+}
+
+
+void* hilo_planificador_corto_plazo(void* args){
+    int algoritmo = identificar_algoritmo_planificacion(configPLAN->algoritmo_planificacion);
+
+    while(1){
+        sem_wait(&sem_ready);
+        sem_wait(&sem_cores_libres);
+
+        pthread_mutex_lock(&mutex_estados);
+        t_core* core = obtener_core_libre();
+        if(core == NULL){
+            pthread_mutex_unlock(&mutex_estados)
+            sem_post(&sem_ready); // se desconecto el core justo, asi q devolvemos el job que ibamos a usar
+            continue;
+        }
+
+        t_job* job;
+        if(algoritmo == ALG_HRRN) job = elegir_proximo_hrrn(); // esto para HRRN
+        else job = list_get(colas[JOB_READY], 0);  // esto saca en orden fifo (sirve obviamente para FIFO, y tambien para RR)
+
+        core->ocupado = true;
+        core->job_actual = job;
+        cambiar_estado_lock(job, JOB_EXEC);
+
+        // me guardo los datos de ese job que entro a ejecutar para mandarlo a placa
+        uint32_t jid = job->jid;
+        uint32_t despacho = job->nro_despacho;
+        t_registros registros = job->registros;
+        int socket = core->socket;
+        pthread_mutex_unlock(&mutex_estados);
+
+        t_paquete* p = crear_paquete(PLAN_EJECUTAR_JOB);
+        agregar_a_paquete(p, &jid, sizeof(jid));
+        agregar_a_paquete(p, &registros, sizeof(registros));
+        agregar_a_paquete(p, &despacho, sizeof(despacho));
+
+        enviar_paquete(p, socket);
+        eliminar_paquete(p);
+
+        if(algoritmo == ALG_ROUND_ROBIN){
+            t_quantum* q = malloc(sizeof(t_quantum));
+            q->core = core;
+            q->despacho = despacho;
+            q->job = job;
+            pthread_t hilo;
+            pthread_create(&hilo, NULL, timer_quantum_thread, q);
+            pthread_detach(&hilo);
+        }
+    }
+    return NULL;
+}

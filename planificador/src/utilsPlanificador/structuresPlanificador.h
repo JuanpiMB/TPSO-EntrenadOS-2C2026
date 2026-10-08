@@ -3,11 +3,17 @@
 
 #include <stdint.h>
  
-#include <utils/utils.h>
+//#include <utils/utils.h>
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
 #include <commons/collections/dictionary.h>
+#include <semaphore.h>
+#include <pthread.h>
+#include <utils/registros.h>
+#include <stdbool.h>
+#include <commons/log.h>
+#include <commons/collections/list.h>
 
 // Estructuras de datos
 
@@ -34,15 +40,6 @@ typedef struct CONFIGURACION{
     t_log_level log_level;
 } t_configuracion;
 
-typedef struct Core {
-    int socket;
-    int identificador;
-    bool ocupado;
-    int jid_actual;
-    pthread_mutex_t mutex_envio; //para que se envie solo un paquete a la vez
-    bool ejecutando_activamente;  //true solo mientras hay ciclo de instrucciones corriendo de verdad
-} t_core;
-
 typedef struct Storage {
     int socket;
 } t_storage;
@@ -65,6 +62,13 @@ typedef enum {
     JOB_EXIT,
 } t_estado_job;
 
+typedef struct{
+    uint32_t pc;
+    uint32_t p0, p1, p2, p3, p4, p5;
+    uint32_t ax, bx, cx, dx;
+    uint32_t e1, e2, e3;
+} t_registros;
+
 typedef struct {
     // Info para el job como tal
     uint32_t jid;
@@ -86,7 +90,18 @@ typedef struct {
     uint32_t cant_transiciones_ready_exec;
     uint32_t nro_despacho;
     int64_t  ultimo_cambio_estado;   // para acumular tiempos en NEW y READY
+    uint32_t max_memoria_dinamica;
 } t_job;
+
+typedef struct Core {
+    int socket; // aca recibe las devoluciones y syscalls
+    int identificador;
+    int socket_interrupt; // es -1 hasta que recibe el segundo handsshake
+    bool ocupado;
+    t_job* job_actual;  // es NULL si esta libre
+    bool ejecutando_activamente;  //true solo mientras hay ciclo de instrucciones corriendo de verdad
+} t_core;
+
 
 
 // Variables globales
@@ -98,6 +113,8 @@ extern t_list* lista_cores; // Lista de CPUs conectadas al planificador.
 extern t_storage* storage; // Estructura para la conexión con storage.
 extern int proximo_jid; // Variable para asignar el próximo PID disponible.
 extern t_list* colas[5]; //Lista de colas
+extern int socket_placa; // Socket de conexión con la placa
+extern int socket_storage; // Socket de conexión con el storage
 
 
 //semaforos

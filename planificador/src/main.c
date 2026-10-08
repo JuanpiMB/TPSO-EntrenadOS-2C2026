@@ -60,28 +60,3 @@ int main(int argc, char* argv[]) {
     return 0;
 }
  
-void* atender_cliente(void* arg) {
-    int socket_cliente = *((int*)arg);
-    free(arg);
- 
-    op_code cod = recibir_operacion(socket_cliente);
-    t_paquete* resp;
- 
-    switch (cod) {
-        case HANDSHAKE_CORE:
-            resp = crear_paquete(HANDSHAKE_OK);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            log_info(loggerPLAN, "## Módulo: Core");
-            break;
- 
-        default:
-            log_warning(loggerPLAN, "Conexión desconocida - op: %d", cod);
-            resp = crear_paquete(HANDSHAKE_ERROR);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            break;
-    }
- 
-    return NULL;
-}
