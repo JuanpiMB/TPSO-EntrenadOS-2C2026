@@ -54,7 +54,7 @@ void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
 void placa_solicitar(op_code op, uint32_t jid, char* path){
     pthread_mutex_lock(&mutex_placa);
     t_paquete* paquete = crear_paquete(op);
-    agregar_a_paquete(op, &jid, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
     if(path){
         agregar_a_paquete(paquete, path, strlen(path) + 1);
     }

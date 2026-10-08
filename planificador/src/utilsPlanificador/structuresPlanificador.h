@@ -10,7 +10,6 @@
 #include <commons/collections/dictionary.h>
 #include <semaphore.h>
 #include <pthread.h>
-#include <utils/registros.h>
 #include <stdbool.h>
 #include <commons/log.h>
 #include <commons/collections/list.h>
@@ -62,14 +61,7 @@ typedef enum {
     JOB_EXIT,
 } t_estado_job;
 
-typedef struct{
-    uint32_t pc;
-    uint32_t p0, p1, p2, p3, p4, p5;
-    uint32_t ax, bx, cx, dx;
-    uint32_t e1, e2, e3;
-} t_registros;
-
-typedef struct {
+typedef struct Job {
     // Info para el job como tal
     uint32_t jid;
     t_estado_job estado;

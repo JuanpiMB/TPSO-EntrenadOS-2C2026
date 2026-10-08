@@ -1,3 +1,4 @@
+/*
 #include "planificador.h"
 #include "main.h"
 #include "core_handler.h"
@@ -22,3 +23,4 @@ void* antender_cliente (void* arg){
     }
 
 }
+*/

@@ -5,7 +5,7 @@ static void quantum_expirado(t_core* core);
 
 
 // Hilo del temporizador: duerme el quantum y luego ejecuta la expiración si sigue activo - desaloja de cpu
-static void* timer_quantum_thread(void* arg) ;
+static void* timer_quantum_thread(void* arg);
 
 //se llama al enviar un proceso a esa CPU
 static void iniciar_timer_quantum(t_core* core, int quantum_ms);
@@ -26,7 +26,12 @@ pthread_t iniciar_hilo_planificador_corto_plazo();
 
 t_core* obtener_core_por_id(int id);
 
-bool enviar_interrupcion(int identificador_cpu, int motivo);
+void enviar_interrupcion(int socket_cpu, int jid, int motivo){
+    t_paquete* paquete = crear_paquete(motivo);
+    agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
+    enviar_paquete(paquete, socket_cpu);
+    eliminar_paquete(paquete);
+}
 
 t_core* obtener_core_libre();
 
@@ -81,7 +86,7 @@ static void* mayor_ratio(void* a, void* b) {
     t_job* ja = a;
     t_job* jb = b;
     // >= para que ante empate gane el primero de la lista (orden FIFO)
-    if (estimacion(ja) >= estimacion(jb)) return ja;
+    if (prioridad_hrrn(ja) >= prioridad_hrrn(jb)) return ja;
     return jb;
 }
 
@@ -104,7 +109,7 @@ t_core* buscar_core_menor_prioridad();
 //-----------------------------otra forma de implementar-------------------------------------------
 
 // ANTES DE ESTA FUNCION HAY QUE TOMAR SI O SI EL MUTEX DE ESTADO
-static t_core* obtener_core_libre(void){
+static t_core* obtener_core_libre(){
     for(int i = 0; i < list_size(lista_cores); i++){
         t_core* c = list_get(lista_cores, i);
         if(c->ocupado == false) return c;
@@ -116,19 +121,15 @@ static void* timer_quantum_thread(void* arg){
     t_quantum* q = arg; // es como si fuese un void* pero para pthreads
     int ms = configPLAN->rr_quantum;
 
-    struct timespec ts ={
+    struct timespec ts = {
         .tv_sec = ms/1000,
-        .tv_nsec = (ms%1000) * 1000000;
-    }
+        .tv_nsec = (ms%1000) * 1000000L
+    };
 
     nanosleep(&ts, NULL);
     pthread_mutex_lock(&mutex_estados);
     if(q->job->estado == JOB_EXEC && q->job->nro_despacho == q->despacho){
-        uint32_t jid = q->job->jid;
-        t_paquete* paquete = crear_paquete(PLAN_CORE_INTERRUPCION);
-        agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
-        enviar_paquete(paquete, q->core->socket_interrupt);
-        eliminar_paquete(paquete);
+        enviar_interrupcion(q->core->socket_interrupt, q->job->jid, PLAN_CORE_INTERRUPCION);
     }
     pthread_mutex_unlock(&mutex_estados);
     free(q);
@@ -146,20 +147,22 @@ void* hilo_planificador_corto_plazo(void* args){
         pthread_mutex_lock(&mutex_estados);
         t_core* core = obtener_core_libre();
         if(core == NULL){
-            pthread_mutex_unlock(&mutex_estados)
+            pthread_mutex_unlock(&mutex_estados);
             sem_post(&sem_ready); // se desconecto el core justo, asi q devolvemos el job que ibamos a usar
             continue;
         }
 
         t_job* job;
-        if(algoritmo == ALG_HRRN) job = elegir_proximo_hrrn(); // esto para HRRN
-        else job = list_get(colas[JOB_READY], 0);  // esto saca en orden fifo (sirve obviamente para FIFO, y tambien para RR)
+        if (algoritmo == ALG_HRRN) 
+            job = elegir_proximo_hrrn(); // esto para HRRN
+        else 
+            job = list_get(colas[JOB_READY], 0);  // esto saca en orden fifo (sirve obviamente para FIFO, y tambien para RR)
 
         core->ocupado = true;
         core->job_actual = job;
         cambiar_estado_lock(job, JOB_EXEC);
 
-        // me guardo los datos de ese job que entro a ejecutar para mandarlo a placa
+        // me guardo los datos de ese job que entro a ejecutar para mandarlo a core
         uint32_t jid = job->jid;
         uint32_t despacho = job->nro_despacho;
         t_registros registros = job->registros;
@@ -174,6 +177,8 @@ void* hilo_planificador_corto_plazo(void* args){
         enviar_paquete(p, socket);
         eliminar_paquete(p);
 
+        log_info(loggerPLAN, "%s: Enviando job JID %d a Core ID %d", configPLAN->algoritmo_planificacion, job->jid, core->identificador);
+
         if(algoritmo == ALG_ROUND_ROBIN){
             t_quantum* q = malloc(sizeof(t_quantum));
             q->core = core;
@@ -181,7 +186,7 @@ void* hilo_planificador_corto_plazo(void* args){
             q->job = job;
             pthread_t hilo;
             pthread_create(&hilo, NULL, timer_quantum_thread, q);
-            pthread_detach(&hilo);
+            pthread_detach(hilo);
         }
     }
     return NULL;
