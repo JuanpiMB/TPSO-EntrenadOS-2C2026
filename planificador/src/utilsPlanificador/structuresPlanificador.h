@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <commons/log.h>
 #include <commons/collections/list.h>
+#include <utils/registros.h>
 
 // Estructuras de datos
 
@@ -92,6 +93,7 @@ typedef struct Core {
     bool ocupado;
     t_job* job_actual;  // es NULL si esta libre
     bool ejecutando_activamente;  //true solo mientras hay ciclo de instrucciones corriendo de verdad
+
 } t_core;
 
 

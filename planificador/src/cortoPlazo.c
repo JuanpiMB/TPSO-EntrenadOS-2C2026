@@ -169,7 +169,7 @@ void* hilo_planificador_corto_plazo(void* args){
         int socket = core->socket;
         pthread_mutex_unlock(&mutex_estados);
 
-        t_paquete* p = crear_paquete(PLAN_EJECUTAR_JOB);
+        t_paquete* p = crear_paquete(PLAN_CORE_ENVIAR_JOB);
         agregar_a_paquete(p, &jid, sizeof(jid));
         agregar_a_paquete(p, &registros, sizeof(registros));
         agregar_a_paquete(p, &despacho, sizeof(despacho));
