@@ -99,6 +99,7 @@ void finalizar_job(uint32_t jid) {
 }
 
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
+    
     t_job* job = buscar_job(jid);
     if (job == NULL) return -1;
 
@@ -106,15 +107,14 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
 
     pthread_mutex_lock(&job->mutex_tabla);
 
-    // 1. Verificar espacio en el Offload
-    if (!offload_tiene_espacio(cant_paginas_nuevas)) {
-        pthread_mutex_unlock(&job->mutex_tabla);
-        return -1;
-    }
-
     uint32_t pagina_inicio = job->cantidad_paginas;
     uint32_t total_paginas = pagina_inicio + cant_paginas_nuevas;
 
+    if (!(offload_reservar_paginas(jid, pagina_inicio, cant_paginas_nuevas))) {
+        pthread_mutex_unlock(&job->mutex_tabla);
+        return -1;
+    }
+    
     // 2. Agrandar la tabla de páginas
     t_entrada_pagina* nueva_tabla = realloc(job->tabla_paginas, sizeof(t_entrada_pagina) * total_paginas);
     if (nueva_tabla == NULL) {
@@ -132,8 +132,6 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
         job->tabla_paginas[idx].modificado    = false;
         job->tabla_paginas[idx].lockeada      = false;
         job->tabla_paginas[idx].ultimo_uso    = 0;
-
-        offload_reservar_pagina(jid, idx);
     }
 
     job->cantidad_paginas = total_paginas;
