@@ -82,3 +82,11 @@ int recibir_operacion(int socket_cliente) {
         return -1;
     }
 }
+
+
+// Esta funcion solamente sirve para enviar mensajes, sin datos.
+void enviar_op(int socket, op_code op){
+    t_paquete* paquete = creacr_paquete(op);
+    enviar_paquete(paquete, socket);
+    eliminar_paquete(paquete);
+}

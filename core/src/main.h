@@ -9,5 +9,8 @@
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsCore/configCore.h>
+#include "registros.h"
+#include "instrucciones.h"
+#include "ciclo.h"
  
 #endif /* MAIN_H_ */
