@@ -1,0 +1,101 @@
+#include "job.h"
+#include "structuresPlanificador.h"
+#include "utils/tiempo.h"
+
+static uint32_t contador_jid = 0; // Variable para asignar el próximo JID disponible
+static pthread_mutex_t mutex_jid = PTHREAD_MUTEX_INITIALIZER; // Mutex para el acceso a contador de jid
+
+uint32_t siguiente_jid(){//REVISAR ESTA MAL
+    pthread_mutex_lock(&mutex_jid);
+    uint32_t jid = contador_jid++; // Lo sumamos si o si porque el 0 es el JOB incial
+    pthread_mutex_unlock(&mutex_jid);
+    return jid;
+}
+
+const char* estado_str(t_estado_job estado) {
+    switch (estado) {
+        case JOB_NEW: return "NEW";
+        case JOB_READY: return "READY";
+        case JOB_EXEC: return "EXEC";
+        case JOB_BLOCK: return "BLOCK";
+        case JOB_EXIT: return "EXIT";
+        default: return "UNKNOWN";
+    }
+    return "Estado DESCONOCIDO";
+}
+
+// ANTES DE LLAMAR A ESTA FUNCION, ES NECESARIO E INDISPLENSABLE QUE SE LO LLAME CON EL MUTEX YA TOMADO, PORQUE ES EL UNICO QUE HAY PARA TODAS LAS LISTAS DE ESTADOS
+void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
+    int64_t ahora = ahora_ms();
+    int64_t tiempo_diferencia = ahora - job->ultimo_cambio_estado;
+    if (job->estado == JOB_NEW){
+        job->tiempo_espera_new += tiempo_diferencia;
+    }
+    if(job->estado == JOB_READY){
+        job->tiempo_espera_ready += tiempo_diferencia;
+    }
+
+    log_info(loggerPLAN, "## <%u> Pasa del estado %s al estado %s", job->jid, estado_str(job->estado), estado_str(nuevo));
+
+    list_remove_element(colas[job->estado], job);  
+    list_add(colas[nuevo], job);       
+    if(nuevo == JOB_EXEC && job->estado == JOB_READY){
+        job->cant_transiciones_ready_exec++;
+        job->nro_despacho++;
+    }
+
+    if(nuevo == JOB_READY) job->arribo = ahora; //es para HRRN
+    job->estado = nuevo;
+    job->ultimo_cambio_estado = ahora;
+}
+
+
+// Solicita algo a la placa, y espera la respuesta. IMPORTANTE: Cuando la placa confirme algo TIENE QUE RESPONDER CON "RESPUESTA_OK" sino el plani queda bloqueado ahi
+void placa_solicitar(op_code op, uint32_t jid, char* path){
+    pthread_mutex_lock(&mutex_placa);
+    t_paquete* paquete = crear_paquete(op);
+    agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
+    if(path){
+        agregar_a_paquete(paquete, path, strlen(path) + 1);
+    }
+    enviar_paquete(paquete, socket_placa);//revisar socket
+    eliminar_paquete(paquete);
+
+    int respuesta = recibir_operacion(socket_placa);
+    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(socket_placa), free);
+    if(respuesta != PLACA_PLAN_RESPUESTA_OK){
+        log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
+    }
+    pthread_mutex_unlock(&mutex_placa);
+}
+
+t_job* crear_job(char* path){
+    t_job* job = calloc(1, sizeof(t_job));
+    job->jid = siguiente_jid();
+    job->estado = JOB_NEW;
+    job->path = strdup(path);
+    job->estimacion_prox_rafaga = configPLAN->estimacion_inicial;
+    job->tiempo_inicio = job->ultimo_cambio_estado = ahora_ms();
+
+    placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path);
+
+    pthread_mutex_lock(&mutex_estados);
+    list_add(colas[JOB_NEW], job);
+    pthread_mutex_unlock(&mutex_estados);
+
+    log_info(loggerPLAN, "## (%u) Se crea el Job - Estado: NEW", job->jid);
+    sem_post(&sem_new);
+    return job;
+}
+
+void loguear_fin_job(t_job* job, const char* motivo) {
+    log_info(loggerPLAN,
+        "## (%u) Finalizó su ejecución con motivo de %s. Estadísticas: "
+        "Tiempo total: %ld ms - Espera READY: %ld ms - Espera NEW: %ld ms - "
+        "Memoria máx: %u - Syscalls: %u - Page Faults: %u - READY->EXEC: %u",
+        job->jid, motivo,
+        (long)(ahora_ms() - job->tiempo_inicio),
+        (long)job->tiempo_espera_ready, (long)job->tiempo_espera_new,
+        job->max_memoria_dinamica, job->cant_syscalls,
+        job->cant_page_faults, job->cant_transiciones_ready_exec);
+}
