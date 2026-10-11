@@ -115,7 +115,6 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
         return -1;
     }
     
-    // 2. Agrandar la tabla de páginas
     t_entrada_pagina* nueva_tabla = realloc(job->tabla_paginas, sizeof(t_entrada_pagina) * total_paginas);
     if (nueva_tabla == NULL) {
         pthread_mutex_unlock(&job->mutex_tabla);
