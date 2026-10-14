@@ -1,11 +1,10 @@
 #ifndef CONFIG_STORAGE_H_
 #define CONFIG_STORAGE_H_
- 
+
+#include <utilsStorage/sharedStorage.h>
 #include <commons/config.h>
 #include <commons/log.h>
-#include <stdlib.h>
-#include <string.h>
- 
+
 typedef struct {
     char* puerto_escucha;
     char* log_level;

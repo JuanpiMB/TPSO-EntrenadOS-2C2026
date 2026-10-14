@@ -7,11 +7,11 @@ int main(int argc, char* argv[]) {
         printf("Uso: %s <config>\n", argv[0]);
         return 1;
     }
- 
+
     // 1. Config y logger
     iniciar_config(argv[1]);
     log_info(loggerSTOR, "## Storage iniciando...");
- 
+
     // 2. Levantar servidor (atiende solo al Planificador)
     int socketServidor = crearConexionServidor(configSTOR->puerto_escucha);
     log_info(loggerSTOR, "## Servidor escuchando en puerto %s", configSTOR->puerto_escucha);

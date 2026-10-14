@@ -1,13 +1,8 @@
 #ifndef MAIN_H_
 #define MAIN_H_
  
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <pthread.h>
- 
-#include <utils/conexiones.h>
-#include <utils/paquete.h>
 #include <utilsStorage/configStorage.h>
+#include <utilsStorage/sharedStorage.h>
+#include <fs/fs_estructuras.h> 
  
 #endif /* MAIN_H_ */
