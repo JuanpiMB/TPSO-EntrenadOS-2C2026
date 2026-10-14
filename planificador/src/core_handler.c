@@ -1,14 +1,4 @@
-#include "planificador.h"
 #include "core_handler.h"
-#include "utilsPlanificador/structuresPlanificador.h"
-#include "utilsPlanificador/job.h"
-#include "planificador.h"
-
-
-static void atender_core(t_core* core);
-static void procesar_devolucion(t_core* core, t_list* args);
-static void procesar_init_job(t_core* core, t_list* args);
-static void desconectar_core(t_core* core);
 
 //---------------------SIEMPRE TOMAR EL MUTEX DE ESTADOS ANTES DE LLAMAR A LAS FUNCIONES---------------------------------
 
@@ -29,6 +19,7 @@ static void marcar_core_libre (t_core* c){
 }
 
 //----------------------------------------MANEJO DE CONEXION CON EL CORE---------------------------------------
+
 void* atender_cliente(void* arg){
     int sock = *((int*)arg);
     free(arg);
@@ -78,8 +69,19 @@ void* atender_cliente(void* arg){
             }
             break;
         }
+        case CORE_PLAN_PAGE_FAULT:{
+            int job_id = *(int*)list_get(args, 0);
+            int nro_pagina = *(int*)list_get(args, 1);
+            list_destroy_and_destroy_elements(args, free);
+
+            t_job* job = buscar_job_por_id(job_id);
+            pthread_mutex_lock(&mutex_estados);
+            cambiar_estado_lock(job, BLOCK);
+            pthread_mutex_unlock(&mutex_estados);
+            placa_solicitar(PLAN_PLACA_CARGAR_PAGINA, job_id, nro_pagina);
+        }
         default:{
-            log_warning(loggerPLAN, "Conexion Desconocida - op %d", op);
+            log_warning(loggerPLAN, "Conexion Desconocida desde Core - op %d", op);
             list_destroy_and_destroy_elements(args, free);
             enviar_op(sock, HANDSHAKE_ERROR);
             close(sock);
@@ -90,6 +92,7 @@ void* atender_cliente(void* arg){
 }
 
 //------------------loops del core--------------------
+
 static void atender_core(t_core* core){
     while(1){
         int op = recibir_operacion(core->socket);
@@ -194,5 +197,5 @@ static void desconectar_core(t_core* core){
     if(core->socket_interrupt != -1) close(core->socket_interrupt);
     log_info(loggerPLAN, "## Core desconectado : %d", core->identificador);
     // podriamos hacer un free(core), pero si llega a haber algun timer de quantum con su puntero podria generar algun fallo
-    // idealmente hay q resolver ese memory leak mas adelante
+    // hay q resolver ese memory leak mas adelante
 }

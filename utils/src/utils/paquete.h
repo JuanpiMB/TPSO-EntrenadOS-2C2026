@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <commons/collections/list.h>
+#include <stdint.h>
  
 // Aca les dejo los codigos de operacion para manejarnos bien entre los paquetes con los que se manejan entre cada modulo, seguramente mas adelante vayamos agregando
 // por ahora puse los principales q fui viendo
@@ -47,12 +48,13 @@ typedef enum {
     PLAN_PLACA_CREAR_JOB        = 300,  // Planificador -> Placa: JID + path
     PLAN_PLACA_FINALIZAR_JOB    = 301,  // Planificador -> Placa: JID
     PLAN_PLACA_CARGAR_PAGINA    = 302,  // Planificador -> Placa: JID + nro_pagina
-    PLAN_PLACA_DESLOCK_PAGINAS  = 303,  // Planificador -> Placa: JID
-    PLAN_PLACA_LEER             = 304,  // Planificador -> Placa: JID + dir_fisica + tamaño
-    PLAN_PLACA_ESCRIBIR         = 305,  // Planificador -> Placa: JID + dir_fisica + datos
-    PLACA_PLAN_RESPUESTA_OK     = 306,
-    PLACA_PLAN_RESPUESTA_DATOS  = 307,
-    PLACA_PLAN_SIN_ESPACIO      = 308,  // Placa -> Planificador: no hay espacio en Offload
+    PLAN_PLACA_ASIGNAR_ESPACIO  = 303,  // Placa -> Planificador: JID + Tamaño
+    PLAN_PLACA_DESLOCK_PAGINAS  = 304,  // Planificador -> Placa: JID
+    PLAN_PLACA_LEER             = 305,  // Planificador -> Placa: JID + dir_fisica + tamaño
+    PLAN_PLACA_ESCRIBIR         = 306,  // Planificador -> Placa: JID + dir_fisica + datos
+    PLACA_PLAN_RESPUESTA_OK     = 307,
+    PLACA_PLAN_RESPUESTA_DATOS  = 308,
+    PLACA_PLAN_SIN_ESPACIO      = 309,  // Placa -> Planificador: no hay espacio en Offload
  
     // Core <-> Placa 
     CORE_PLACA_FETCH            = 400,  // Core -> Placa: JID + PC
@@ -85,15 +87,37 @@ typedef enum {
 } op_code;
  
 // estos son los structs base 
+
+typedef enum {
+    INT,
+    UINT32,
+    CHAR_PTR,
+    UINT8,
+    RAW_BUFFER,
+} TipoDato;
+
 typedef struct {
     int   size;
     void* stream;
+    TipoDato tipo;
 } t_buffer;
  
 typedef struct {
     op_code   codigo_operacion;
     t_buffer* buffer;
 } t_paquete;
+
+typedef struct Registros {
+    uint32_t pc;
+    uint32_t p0, p1, p2, p3, p4, p5;
+    uint32_t ax, bx, cx, dx;
+    uint32_t e1, e2, e3;
+} t_registros;
+
+typedef struct {
+    int numero_segmento;
+    int desplazamiento;
+} t_direccion_logica;
  
 // funciones 
 t_paquete* crear_paquete(op_code codigo);

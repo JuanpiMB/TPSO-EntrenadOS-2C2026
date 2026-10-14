@@ -105,7 +105,7 @@ extern t_log* logger_debug; // Logger para debug.}
 extern t_dictionary* diccionario_job;
 extern t_list* lista_cores; // Lista de CPUs conectadas al planificador.
 extern t_storage* storage; // Estructura para la conexión con storage.
-extern int proximo_jid; // Variable para asignar el próximo PID disponible.
+extern int proximo_jid; // Variable para asignar el próximo JID disponible.
 extern t_list* colas[5]; //Lista de colas
 extern int socket_placa; // Socket de conexión con la placa
 extern int socket_storage; // Socket de conexión con el storage

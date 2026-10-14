@@ -99,3 +99,7 @@ void loguear_fin_job(t_job* job, const char* motivo) {
         job->max_memoria_dinamica, job->cant_syscalls,
         job->cant_page_faults, job->cant_transiciones_ready_exec);
 }
+
+t_job* buscar_job_por_id(int job_id){
+    //implementar diccionario
+}
