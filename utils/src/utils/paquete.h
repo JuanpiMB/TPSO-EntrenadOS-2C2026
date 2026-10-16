@@ -50,6 +50,7 @@ typedef enum {
     PLACA_PLAN_RESPUESTA_OK     = 307,
     PLACA_PLAN_RESPUESTA_DATOS  = 308,  // Ej: DL donde empieza el espacio asignado
     PLACA_PLAN_SIN_ESPACIO      = 309,  // Placa -> Planificador: no hay espacio en Offload
+    PLAN_PLACA_LIBERAR_ESPACIO  = 310,  // Placa -> Planificador: JID + Direccion
  
     // Core <-> Placa 
     CORE_PLACA_FETCH            = 400,  // Core -> Placa: JID + PC
