@@ -54,13 +54,14 @@ void* atender_cliente(void* arg) {
                 log_info(loggerPLACA, "Cliente desconectado del socket %d", socket_cliente);
                 break;
             }
-
+        t_list* valores = NULL;
         t_paquete* resp = NULL;
+        uint32_t jid = 0;
  
         switch (cod) {
             case HANDSHAKE_PLANIFICADOR:
-                t_list* vacio = recibir_paquete(socket_cliente);
-                list_destroy_and_destroy_elements(vacio, free);
+                valores = recibir_paquete(socket_cliente);
+                free(valores); 
                 
                 resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
@@ -69,6 +70,8 @@ void* atender_cliente(void* arg) {
                 break;
     
             case HANDSHAKE_CORE:
+                valores = recibir_paquete(socket_cliente);
+                free(valores);
                 resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
@@ -76,9 +79,9 @@ void* atender_cliente(void* arg) {
                 break;
 
             case PLAN_PLACA_CREAR_JOB:
-                t_list* valores = recibir_paquete(socket_cliente);
+                valores = recibir_paquete(socket_cliente);
                 
-                uint32_t jid = *(uint32_t*) list_get(valores, 0);
+                jid = *(uint32_t*) list_get(valores, 0);
                 char* path = (char*) list_get(valores, 1);
                 
                 jid = crear_job(jid,path);
@@ -90,25 +93,47 @@ void* atender_cliente(void* arg) {
             
             case PLAN_PLACA_ASIGNAR_ESPACIO:
                 
-                t_list* valoresCP = recibir_paquete(socket_cliente);
+                valores = recibir_paquete(socket_cliente);
                 
-                uint32_t jidCP = *(uint32_t*) list_get(valoresCP, 0);
-                uint32_t tamanio = *(uint32_t*) list_get(valoresCP, 1);
+                jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t tamanio = *(uint32_t*) list_get(valores, 1);
                 
                 free(valores);
-                printf("HASTA ACA ANDA\n");
-                int32_t dir_logica = asignar_espacio(jidCP, tamanio);
+                int32_t dir_logica = asignar_espacio(jid, tamanio);
 
-                t_paquete* resp;
+                
                 if (dir_logica >= 0) {
                     resp = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
                     agregar_a_paquete(resp, &dir_logica, sizeof(int32_t));
-                    log_info(loggerPLACA, "## JID: %u - Asignación - Dirección Lógica: %u - Tamaño: %u", jidCP, dir_logica, tamanio);
+                    log_info(loggerPLACA, "## JID: %u - Asignación - Dirección Lógica: %u - Tamaño: %u", jid, dir_logica, tamanio);
                 } else {
                     resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //SE SUPONE QUE FALLA SOLO SI NO HAY ESPACIO EN OFLOAD
                 }
                 enviar_paquete(resp, socket_cliente);
+                
                 eliminar_paquete(resp);
+                break;
+            
+            case PLAN_PLACA_CARGAR_PAGINA:
+                valores = recibir_paquete(socket_cliente);
+                uint32_t jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t pagina = *(uint32_t*) list_get(valores, 1);
+                free(valores);                  
+                uint32_t marco = cargar_pagina(jid, pagina);
+
+                if(marco != -1){
+                    log_info(loggerPLACA, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d", jid, pagina, marco);
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
+                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
+                }
+                else{
+                    resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //FALLA SI NO HAY ESPACIO O SI EL JOB NO EXISTE
+                }
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+
+                break;
+
                 break;
 
             default:

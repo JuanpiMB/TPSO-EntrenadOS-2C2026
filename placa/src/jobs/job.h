@@ -36,7 +36,7 @@ void finalizar_job(uint32_t jid);
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio);
 bool liberar_espacio(uint32_t jid, uint32_t direccion_logica);
 int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina);
-void cargar_pagina(uint32_t jid, uint32_t nro_pagina);
+uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina);
 uint64_t proximo_acceso(void);
 
 #endif 

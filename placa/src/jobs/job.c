@@ -183,15 +183,15 @@ int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina) {
     return marco;  // -1 Page Fault
 }
 
-void cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
+uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
     t_job* job = buscar_job(jid);
-    if (job == NULL) return;
+    if (job == NULL) return -1;
 
     // 1. Conseguir marco o reemplazar
-    int marco = obtener_marco_libre();
+    u_int32_t marco = obtener_marco_libre();
     if (marco == -1) {
         marco = ejecutar_reemplazo();
-        if (marco == -1) return;
+        if (marco == -1) return -1;
     }
 
     // 2. Traer contenido desde Offload
@@ -213,11 +213,10 @@ void cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
         entrada->ultimo_uso   = proximo_acceso();
     }
     pthread_mutex_unlock(&job->mutex_tabla);
-
-    log_info(loggerPLACA, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d",
-             jid, nro_pagina, marco);
+    
+    return marco;
 }
 
-uint64_t proximo_acceso(void) {
+uint64_t proximo_acceso() {
     return 0;
 }
