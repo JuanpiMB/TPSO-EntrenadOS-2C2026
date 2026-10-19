@@ -39,5 +39,6 @@ bool liberar_espacio(uint32_t jid, uint32_t direccion_logica);
 int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina);
 uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina);
 uint64_t proximo_acceso(void);
+void deslockear_paginas(uint32_t jid);
 
 #endif 

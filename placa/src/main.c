@@ -138,6 +138,31 @@ void* atender_cliente(void* arg) {
 
                 break;
 
+            case CORE_PLACA_OBTENER_MARCO: 
+                jid    = *(uint32_t*) list_get(valores, 0);
+                pagina = *(uint32_t*) list_get(valores, 1);
+
+                marco = obtener_marco(jid, pagina);
+
+                
+                if (marco >= 0) {
+                    resp = crear_paquete(PLACA_CORE_MARCO);
+                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
+                } else {
+                    resp= crear_paquete(PLACA_CORE_PAGE_FAULT);
+                }
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                break;
+            
+
+
+            case PLAN_PLACA_DESLOCK_PAGINAS:                
+                jid = *(uint32_t*) list_get(valores, 0);
+                deslockear_paginas(jid);
+                resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
                 break;
 
             default:

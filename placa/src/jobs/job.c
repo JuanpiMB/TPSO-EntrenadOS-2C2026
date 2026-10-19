@@ -179,6 +179,9 @@ int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina) {
 
     if (pagina->presente && pagina->numero_marco >= 0) {
         marco = pagina->numero_marco;
+        pagina->lockeada  = true;               
+        pagina->uso       = true;               
+        pagina->ultimo_uso = proximo_acceso();  
     }
 
     pthread_mutex_unlock(&job->mutex_tabla);
@@ -221,4 +224,17 @@ uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
 
 uint64_t proximo_acceso() {
     return 0;
+}
+
+void deslockear_paginas(uint32_t jid) {
+    t_job* job = buscar_job(jid);
+    if (job == NULL) return;
+
+    pthread_mutex_lock(&job->mutex_tabla);
+    for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
+        job->tabla_paginas[i].lockeada = false;
+    }
+    pthread_mutex_unlock(&job->mutex_tabla);
+
+    log_info(loggerPLACA, "## (%u) - Deslockeo de páginas", jid);
 }
