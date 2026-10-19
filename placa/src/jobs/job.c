@@ -24,16 +24,19 @@ void inicializar_jobs(void) {
 
 uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
     
-    t_job* job = malloc(sizeof(t_job));
-    if (job == NULL) {
-        return;
+    if (jid == NULL || buscar_job_sin_lock(jid) != NULL) {
+        pthread_mutex_unlock(&mutex_jobs);
+        return -1;                       // JID repetido
     }
+
+    pthread_mutex_lock(&mutex_jobs);
+    t_job* job = malloc(sizeof(t_job));
+
     job->jid = jid;
     job->path_pseudocodigo = path_pseudocodigo;
     job->cantidad_paginas = 0;
     job->tabla_paginas = NULL;
     pthread_mutex_init(&job->mutex_tabla, NULL);
-    pthread_mutex_lock(&mutex_jobs);
     list_add(jobs, job);
     pthread_mutex_unlock(&mutex_jobs);
     return jid;
@@ -41,18 +44,17 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
 
 t_job* buscar_job(uint32_t jid) {
     pthread_mutex_lock(&mutex_jobs);
-    t_job* encontrado = NULL;
-    
-    for (int i = 0; i < list_size(jobs); i++) {
-        t_job* job = list_get(jobs, i);
-        if (job->jid == jid) {
-            encontrado = job;
-            break;
-        }
-    }
-    
+    t_job* encontrado = buscar_job_sin_lock(jid);
     pthread_mutex_unlock(&mutex_jobs);
     return encontrado;
+}
+
+t_job* buscar_job_sin_lock(uint32_t jid) {
+    for (int i = 0; i < list_size(jobs); i++) {
+        t_job* job = list_get(jobs, i);
+        if (job->jid == jid) return job;
+    }
+    return NULL;
 }
 
 void finalizar_job(uint32_t jid) {

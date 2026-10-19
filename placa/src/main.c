@@ -84,10 +84,14 @@ void* atender_cliente(void* arg) {
                 jid = *(uint32_t*) list_get(valores, 0);
                 char* path = (char*) list_get(valores, 1);
                 
-                jid = crear_job(jid,path);
+                uint32_t jidref = crear_job(jid,path);
 
-                log_info(loggerPLACA, "## JID: %d - Job Creado",jid);
-
+                if(jidref!=-1){
+                    log_info(loggerPLACA, "## JID: %d - Job Creado",jidref);
+                }
+                else{
+                    log_warning(loggerPLACA, "No se pudo crar job %d", jid);
+                }
                 free(valores);              
                 break;
             
