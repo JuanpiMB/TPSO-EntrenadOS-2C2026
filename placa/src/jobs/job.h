@@ -30,13 +30,15 @@ typedef struct {
 void inicializar_jobs(void);
 uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo);
 t_job* buscar_job(uint32_t jid);
+t_job* buscar_job_sin_lock(uint32_t jid);
 void finalizar_job(uint32_t jid);
 
 // Paginación
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio);
 bool liberar_espacio(uint32_t jid, uint32_t direccion_logica);
 int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina);
-void cargar_pagina(uint32_t jid, uint32_t nro_pagina);
+uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina);
 uint64_t proximo_acceso(void);
+void deslockear_paginas(uint32_t jid);
 
 #endif 
