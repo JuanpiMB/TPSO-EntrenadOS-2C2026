@@ -27,7 +27,7 @@ typedef enum {
     PLAN_CORE_INTERRUPCION  = 102,  // Planificador -> Core: interrumpir quantum
     PLAN_EJECUTAR_JOB = 103, // Planificador -> Core: JID + registros
     RESPUESTA_OK = 104, // respuesta generica para indicar que todo salio bien, sin datos extra
-    
+    RETORNO_DIRECCION = 105, //respuesta de la memoria asignada con alloc
  
     // Syscalls Core -> Planificador
     SYSCALL_INIT_JOB            = 200,
@@ -55,6 +55,7 @@ typedef enum {
     PLACA_PLAN_RESPUESTA_OK     = 307,
     PLACA_PLAN_RESPUESTA_DATOS  = 308,
     PLACA_PLAN_SIN_ESPACIO      = 309,  // Placa -> Planificador: no hay espacio en Offload
+    PLAN_PLACA_LIBERAR_ESPACIO  = 310,  // Placa -> Planificador: JID + Direccion
  
     // Core <-> Placa 
     CORE_PLACA_FETCH            = 400,  // Core -> Placa: JID + PC
@@ -87,37 +88,15 @@ typedef enum {
 } op_code;
  
 // estos son los structs base 
-
-typedef enum {
-    INT,
-    UINT32,
-    CHAR_PTR,
-    UINT8,
-    RAW_BUFFER,
-} TipoDato;
-
-typedef struct {
+typedef struct Buffer {
     int   size;
     void* stream;
-    TipoDato tipo;
 } t_buffer;
  
-typedef struct {
+typedef struct Paquete {
     op_code   codigo_operacion;
     t_buffer* buffer;
 } t_paquete;
-
-typedef struct Registros {
-    uint32_t pc;
-    uint32_t p0, p1, p2, p3, p4, p5;
-    uint32_t ax, bx, cx, dx;
-    uint32_t e1, e2, e3;
-} t_registros;
-
-typedef struct {
-    int numero_segmento;
-    int desplazamiento;
-} t_direccion_logica;
  
 // funciones 
 t_paquete* crear_paquete(op_code codigo);
@@ -128,6 +107,7 @@ void*      serializar_paquete(t_paquete* paquete, int bytes);
 t_list*    recibir_paquete(int socket_cliente);
 void*      recibir_buffer(int* size, int socket_cliente);
 void       crear_buffer(t_paquete* paquete);
-int        recibir_operacion(int socket_cliente);
+int        recibir_operacion(int socket_client);
+void       enviar_op(int socket, op_code op);
  
 #endif /* PAQUETE_H_ */

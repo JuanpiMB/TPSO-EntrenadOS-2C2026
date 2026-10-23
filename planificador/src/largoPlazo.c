@@ -1,6 +1,4 @@
 #include "largoPlazo.h"
-#include "planificador.h"
-#include "utilsPlanificador/job.h"
 
 void* hilo_largo_plazo(void* arg){
     while(1){

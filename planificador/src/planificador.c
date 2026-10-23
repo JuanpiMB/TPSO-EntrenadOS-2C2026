@@ -21,4 +21,5 @@ void iniciar_planificador(void) {
     sem_init(&sem_ready, 0, 0);
     sem_init(&sem_cores_libres, 0, 0);
     sem_init(&sem_multiprogramacion, 0, configPLAN->grado_multiprogramacion);
+    cola_servicios->cola = queue_create();
 }

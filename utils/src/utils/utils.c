@@ -1,3 +1,5 @@
+/*
+
 // ----- Utils TP 1C2026 - Juanpi y Coni -----
 
 #include <utils/utils.h>
@@ -465,3 +467,5 @@ void enviar_identificacion_modulo(int socket, TipoConexion tipo, t_log* logger, 
         log_info(logger, "Identificación del módulo enviada correctamente");
     }
 }
+
+*/

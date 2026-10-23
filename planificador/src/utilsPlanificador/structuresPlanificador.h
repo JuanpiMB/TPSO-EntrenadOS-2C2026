@@ -3,7 +3,7 @@
 
 #include <stdint.h>
  
-//#include <utils/utils.h>
+#include <utils/utils.h>
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
@@ -13,7 +13,6 @@
 #include <stdbool.h>
 #include <commons/log.h>
 #include <commons/collections/list.h>
-#include <utils/registros.h>
 
 // Estructuras de datos
 
@@ -93,10 +92,30 @@ typedef struct Core {
     bool ocupado;
     t_job* job_actual;  // es NULL si esta libre
     bool ejecutando_activamente;  //true solo mientras hay ciclo de instrucciones corriendo de verdad
-
 } t_core;
 
+typedef enum {
+    SERV_LOADER = 1100,
+    SERV_LABELER = 1101,
+    SERV_REPORT = 1102,
+} t_tipo_servicio;
 
+typedef struct Servicio {
+    t_tipo_servicio tipo_servicio;
+    char nombre_archivo;//solo para loader
+    int tamano;
+    int direccion_fisica;
+} t_servicio;
+
+typedef struct colaServicios {
+    t_queue* cola;
+} t_cola_servicios;
+
+typedef struct Quantum {
+    t_core* core;
+    t_job* job;
+    uint32_t despacho;
+} t_quantum;
 
 // Variables globales
 extern t_log* loggerStorage; // Logger del proceso storage.
@@ -105,11 +124,12 @@ extern t_log* logger_debug; // Logger para debug.}
 extern t_dictionary* diccionario_job;
 extern t_list* lista_cores; // Lista de CPUs conectadas al planificador.
 extern t_storage* storage; // Estructura para la conexión con storage.
+extern t_placa* placa; // Estructura para la conexión con placa.
 extern int proximo_jid; // Variable para asignar el próximo JID disponible.
 extern t_list* colas[5]; //Lista de colas
 extern int socket_placa; // Socket de conexión con la placa
 extern int socket_storage; // Socket de conexión con el storage
-
+extern t_cola_servicios* cola_servicios;
 
 //semaforos
 extern sem_t sem_planificador_listo; //semaforo para indicar que el planificador corto plazo leyo el algoritmo de planificacion y esta listo

@@ -1,6 +1,4 @@
 #include "job.h"
-#include "structuresPlanificador.h"
-#include "utils/tiempo.h"
 
 static uint32_t contador_jid = 0; // Variable para asignar el próximo JID disponible
 static pthread_mutex_t mutex_jid = PTHREAD_MUTEX_INITIALIZER; // Mutex para el acceso a contador de jid
@@ -51,14 +49,15 @@ void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
 
 
 // Solicita algo a la placa, y espera la respuesta. IMPORTANTE: Cuando la placa confirme algo TIENE QUE RESPONDER CON "RESPUESTA_OK" sino el plani queda bloqueado ahi
-void placa_solicitar(op_code op, uint32_t jid, char* path){
+void placa_solicitar(op_code op, uint32_t jid, char* path, int tamano){
     pthread_mutex_lock(&mutex_placa);
     t_paquete* paquete = crear_paquete(op);
     agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
     if(path){
         agregar_a_paquete(paquete, path, strlen(path) + 1);
+        agregar_a_paquete(paquete, &tamano, sizeof(int));
     }
-    enviar_paquete(paquete, socket_placa);//revisar socket
+    enviar_paquete(paquete, placa->socket);//revisar socket
     eliminar_paquete(paquete);
 
     int respuesta = recibir_operacion(socket_placa);
@@ -77,7 +76,7 @@ t_job* crear_job(char* path){
     job->estimacion_prox_rafaga = configPLAN->estimacion_inicial;
     job->tiempo_inicio = job->ultimo_cambio_estado = ahora_ms();
 
-    placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path);
+    placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, 0);
 
     pthread_mutex_lock(&mutex_estados);
     list_add(colas[JOB_NEW], job);
@@ -102,4 +101,8 @@ void loguear_fin_job(t_job* job, const char* motivo) {
 
 t_job* buscar_job_por_id(int job_id){
     //implementar diccionario
+}
+
+void escribir_memoria_job(char* texto, int direccion_fisica){
+    //implementar
 }

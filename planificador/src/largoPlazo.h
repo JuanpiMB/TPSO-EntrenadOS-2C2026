@@ -5,6 +5,8 @@
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
+#include <planificador.h>
+#include <utilsPlanificador/job.h>
 
 void* hilo_largo_plazo(void* arg);
  

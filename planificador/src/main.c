@@ -1,7 +1,4 @@
 #include "main.h"
-#include "planificador.h"
-#include "utilsPlanificador/job.h"
-#include "core_handler.h"
  
 /*void* atender_cliente(void* arg){
     int socket_cliente = *((int*)arg);

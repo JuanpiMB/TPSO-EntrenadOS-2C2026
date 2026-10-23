@@ -1,18 +1,13 @@
 #ifndef CORTOPLAZO_H_
 #define CORTOPLAZO_H_
- 
+
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
 #include <utilsPlanificador/structuresPlanificador.h>
 #include <utils/tiempo.h>
 #include <utilsPlanificador/job.h>
-
-static void quantum_expirado(t_core* core);
-
-static void* timer_quantum_thread(void* arg);
-
-static void iniciar_timer_quantum(t_core* core, int quantum_ms);
+#include <utils/utils.h>
 
 void cancelar_timer_quantum(t_core* core);
 
@@ -26,8 +21,6 @@ t_core* obtener_core_por_id(int id);
 
 void enviar_interrupcion(int socket_cpu, int jid, int motivo);
 
-static t_core* obtener_core_libre();
-
 int cantidad_colas (t_list* algoritmos_colas);
 
 void encolar_en_ready(t_job* job);
@@ -40,12 +33,4 @@ void reubicar_por_estimacion();
 
 t_core* buscar_core_menor_prioridad();
 
-typedef struct Quantum {
-    t_core* core;
-    t_job* job;
-    uint32_t despacho;
-} t_quantum;
-
-
-#endif /* CORTOPLAZO_H_ 
-*/
+#endif /* CORTOPLAZO_H_ */

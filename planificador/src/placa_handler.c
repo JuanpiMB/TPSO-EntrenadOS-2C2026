@@ -1,5 +1,27 @@
 #include "placa_handler.h"
 
+
+static void atender_placa(t_placa* placa){
+    while(1){
+        int op = recibir_operacion(placa->socket);
+        if(op == -1){
+            desconectar_placa(placa);
+            return;
+        }
+        t_list* args = recibir_paquete(placa->socket);
+
+        switch(op) {
+            default: {
+                log_warning(loggerPLAN, "Operacion recibida del Placa desconocida: %d", op);
+                break;
+            }
+        }
+        list_destroy_and_destroy_elements(args, free);
+    }
+}
+
+static void desconectar_placa(t_placa* placa);
+
 void* atender_cliente(void* arg){
     int sock = *((int*)arg);
     free(arg);
@@ -44,25 +66,3 @@ void* atender_cliente(void* arg){
     list_destroy_and_destroy_elements(args, free);
     return NULL;
 }
-
-
-static void atender_placa(t_placa* placa){
-    while(1){
-        int op = recibir_operacion(placa->socket);
-        if(op == -1){
-            desconectar_placa(placa);
-            return;
-        }
-        t_list* args = recibir_paquete(placa->socket);
-
-        switch(op) {
-            default: {
-                log_warning(loggerPLAN, "Operacion recibida del Placa desconocida: %d", op);
-                break;
-            }
-        }
-        list_destroy_and_destroy_elements(args, free);
-    }
-}
-
-static void desconectar_placa(t_placa* placa);
