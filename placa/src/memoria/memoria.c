@@ -114,8 +114,3 @@ int ejecutar_reemplazo(void) {
     return marco;
 }
 
-t_entrada_pagina* elegir_victima(t_job** out_job) {
-    // TODO: Implementar algoritmo de reemplazo (LRU / Clock-M)
-    // Asignar a *out_job el puntero al job dueño de la página seleccionada
-    return NULL;
-}
