@@ -14,5 +14,11 @@ char* recibir_input_teclado(int tam_bytes);
 void loader(void* archivo, int tamano, int direccion_fisica);
 void labeler(int tamano, int direccion_fisica);
 void report(int tamano, int direccion_fisica);
+void ejecutar_loader(t_servicio* servicio);
+void ejecutar_labeler(t_servicio* servicio);
+void ejecutar_report(t_servicio* servicio);
+void* hilo_labeler();
+void* hilo_loader();
+void* hilo_logger();
 
 #endif /*SERVICIOS_H*/

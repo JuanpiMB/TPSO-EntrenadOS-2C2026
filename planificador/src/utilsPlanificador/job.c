@@ -90,9 +90,14 @@ t_job* crear_job(char* path){
 
     placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, -1);
 
+    char* jid_str = string_itoa(job->jid);
+
     pthread_mutex_lock(&mutex_estados);
+    dictionary_put(diccionario_job, jid_str, job);
     list_add(colas[JOB_NEW], job);
     pthread_mutex_unlock(&mutex_estados);
+
+    free(jid_str);
 
     log_info(loggerPLAN, "## (%u) Se crea el Job - Estado: NEW", job->jid);
     sem_post(&sem_new);
@@ -111,8 +116,13 @@ void loguear_fin_job(t_job* job, const char* motivo) {
         job->cant_page_faults, job->cant_transiciones_ready_exec);
 }
 
+
+// NO OLVIDARSE DE TOMAR EL MUTEX DE ESTADOS ANTES DE LLAMAR A ESTA FUNCION!!!!!!!
 t_job* buscar_job_por_id(int job_id){
-    //implementar diccionario
+    char* jid_str = string_itoa(job_id);
+    t_job* job = dictionary_get(diccionario_job, jid_str);
+    free(jid_str);
+    return job;
 }
 
 void escribir_memoria_job(char* texto, int direccion_fisica){
@@ -141,4 +151,69 @@ bool placa_solicitar_alloc(uint32_t job_id, int tamanio, uint32_t* direccion_ret
     }
     pthread_mutex_unlock(&mutex_placa);
     return exito;
+}
+
+bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano, void* buffer){
+    pthread_mutex_lock(&mutex_placa);
+    t_paquete* paquete = crear_paquete(PLAN_PLACA_ESCRIBIR);
+
+    agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &direccion_fisica, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &tamano, sizeof(int));
+    agregar_a_paquete(paquete, buffer, tamano); // buffer no va con & pq ya es un puntero
+
+    enviar_paquete(paquete, socket_placa);
+    eliminar_paquete(paquete);
+    
+    int respuesta = recibir_operacion(socket_placa);
+    if(respuesta != -1){
+        t_list* valores = recibir_paquete(socket_placa);
+        list_destroy_and_destroy_elements(valores, free);
+    }
+
+    pthread_mutex_unlock(&mutex_placa);
+
+    if(respuesta != PLACA_PLAN_RESPUESTA_OK){
+        log_error(loggerPLAN, "La placa no confirmo la escritura del job: %u", jid);
+        return false;
+    }
+
+    log_info(loggerPLAN, "## (%u) - Escritura Dirección Física: %u Tamaño: %d", jid, direccion_fisica, tamano);
+    return true;
+}
+
+bool placa_leer_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano){
+    pthread_mutex_lock(&mutex_placa);
+
+    t_paquete* paquete = crear_paquete(PLAN_PLACA_LEER);
+    agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &direccion_fisica, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &tamano, sizeof(int));
+
+    enviar_paquete(paquete, socket_placa);
+    eliminar_paquete(paquete);
+
+    int respuesta = recibir_operacion(socket_placa);
+    void* datos_leidos = NULL;
+
+    if(respuesa == PLACA_PLAN_RESPUESTA_DATOS){
+        t_list* paquete_recibido = recibir_paquete(socket_placa);
+        void* payload = list_get(paquete_recibido, 0);
+
+        datos_leidos = malloc(tamano);
+        memcpy(datos_leidos, payload, tamano);
+        log_info(loggerPLAN, "## (%u) - Lectura Dirección Física: %u Tamaño: %d", jid, direccion_fisica, tamano);
+
+        list_destroy_and_destroy_elements(paquete_recibido, free);
+    }
+    else{
+        if(respuesta != -1){
+            t_list* vacio = recibir_paquete(socket_placa);
+            list_destroy_and_destroy_elements(vacio, free);
+        }
+        log_error(loggerPLAN, "Error al leer memoria de la Placa para el Job: %u", jid);
+    }
+    pthread_mutex_unlock(&mutex_placa);
+
+    return datos_leidos;
 }
