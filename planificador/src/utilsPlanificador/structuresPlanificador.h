@@ -13,7 +13,6 @@
 #include <stdbool.h>
 #include <commons/log.h>
 #include <commons/collections/list.h>
-#include <utils/registros.h>
 
 // Estructuras de datos
 
@@ -47,6 +46,17 @@ typedef struct Storage {
 typedef struct Placa {
     int socket;
 } t_placa;
+
+typedef struct {
+    uint32_t pc;
+
+    uint8_t ax, bx, cx, dx;
+
+    uint32_t eax, ebx, ecx, edx;
+
+    uint32_t si, di;
+
+} t_registros;
 
 typedef enum {
     ALG_FIFO = 1000,

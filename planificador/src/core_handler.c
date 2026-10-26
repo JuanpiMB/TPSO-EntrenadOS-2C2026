@@ -58,7 +58,7 @@ void* atender_cliente(void* arg){
             atender_core(core);
             break;
         }
-        case HANDSHAKE_CORE_INTERRUPT: {
+        case PLAN_CORE_INTERRUPCION: {
             int id = *(int*)list_get(args, 0);
             list_destroy_and_destroy_elements(args, free);
 

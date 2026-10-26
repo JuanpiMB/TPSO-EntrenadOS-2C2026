@@ -160,16 +160,7 @@ typedef enum {
     FIN_STDOUT,
 } ComSchedulerIO;
 
-typedef struct {
-    uint32_t pc;
 
-    uint8_t ax, bx, cx, dx;
-
-    uint32_t eax, ebx, ecx, edx;
-
-    uint32_t si, di;
-
-} t_registros;
 
 typedef struct {
     int numero_segmento;
