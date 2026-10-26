@@ -170,7 +170,7 @@ void* hilo_planificador_corto_plazo(void* args){
 
         core->ocupado = true;
         core->job_actual = job;
-        cambiar_estado_lock(job, JOB_EXEC);
+        cambiar_estado_locked(job, JOB_EXEC);
 
         // me guardo los datos de ese job que entro a ejecutar para mandarlo a core
         uint32_t jid = job->jid;

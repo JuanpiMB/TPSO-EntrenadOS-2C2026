@@ -8,7 +8,8 @@
 #include <readline/readline.h>
 
 
-void encolar_servicio(t_servicio* servicio);
+void encolar_servicio(t_cola_servicio* cola_servicio, t_servicio* servicio);
+t_servicio* desencolar_servicio(t_cola_servicio* cola_servicio);
 char* recibir_input_teclado(int tam_bytes);
 void loader(void* archivo, int tamano, int direccion_fisica);
 void labeler(int tamano, int direccion_fisica);

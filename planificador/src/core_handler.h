@@ -8,5 +8,4 @@
 
 void* atender_cliente(void* arg);
 
-
 #endif /*CORE_HANDLER_H*/

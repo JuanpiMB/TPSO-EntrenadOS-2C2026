@@ -23,7 +23,7 @@ const char* estado_str(t_estado_job estado) {
 }
 
 // ANTES DE LLAMAR A ESTA FUNCION, ES NECESARIO E INDISPLENSABLE QUE SE LO LLAME CON EL MUTEX YA TOMADO, PORQUE ES EL UNICO QUE HAY PARA TODAS LAS LISTAS DE ESTADOS
-void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
+void cambiar_estado_locked(t_job* job, t_estado_job nuevo){
     int64_t ahora = ahora_ms();
     int64_t tiempo_diferencia = ahora - job->ultimo_cambio_estado;
     if (job->estado == JOB_NEW){
@@ -49,23 +49,35 @@ void cambiar_estado_lock(t_job* job, t_estado_job nuevo){
 
 
 // Solicita algo a la placa, y espera la respuesta. IMPORTANTE: Cuando la placa confirme algo TIENE QUE RESPONDER CON "RESPUESTA_OK" sino el plani queda bloqueado ahi
-void placa_solicitar(op_code op, uint32_t jid, char* path, int tamano){
+bool placa_solicitar(op_code op, uint32_t jid, char* path, int parametro){//parametro puede ser el tamaño de alloc o el numero de pagina al cargar paginas
     pthread_mutex_lock(&mutex_placa);
     t_paquete* paquete = crear_paquete(op);
     agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
-    if(path){
-        agregar_a_paquete(paquete, path, strlen(path) + 1);
-        agregar_a_paquete(paquete, &tamano, sizeof(int));
-    }
-    enviar_paquete(paquete, placa->socket);//revisar socket
+    if (path != NULL) agregar_a_paquete(paquete, path, strlen(path) + 1);
+    if (parametro > -1) agregar_a_paquete(paquete, &parametro, sizeof(int));
+    enviar_paquete(paquete, placa->socket);
     eliminar_paquete(paquete);
 
-    int respuesta = recibir_operacion(socket_placa);
-    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(socket_placa), free);
-    if(respuesta != PLACA_PLAN_RESPUESTA_OK){
-        log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
-    }
+    int respuesta = recibir_operacion(placa->socket);
+    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(placa->socket), free);
+    if(respuesta != PLACA_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
     pthread_mutex_unlock(&mutex_placa);
+    return (respuesta == PLACA_PLAN_RESPUESTA_OK);
+}
+
+// funcion placa_solicitar pero que para llamarla es necesario tener el mutex placa tomado previamente, para poder componerlo con otras funciones que usan el mismo mutex
+bool placa_solicitar_locked(op_code op, uint32_t jid, char* path, int parametro){//parametro puede ser el tamaño de alloc o el numero de pagina al cargar paginas
+    t_paquete* paquete = crear_paquete(op);
+    agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
+    if (path != NULL) agregar_a_paquete(paquete, path, strlen(path) + 1);
+    if (parametro > -1) agregar_a_paquete(paquete, &parametro, sizeof(int));
+    enviar_paquete(paquete, placa->socket);
+    eliminar_paquete(paquete);
+
+    int respuesta = recibir_operacion(placa->socket);
+    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(placa->socket), free);
+    if(respuesta != PLACA_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
+    return (respuesta == PLACA_PLAN_RESPUESTA_OK);
 }
 
 t_job* crear_job(char* path){
@@ -76,7 +88,7 @@ t_job* crear_job(char* path){
     job->estimacion_prox_rafaga = configPLAN->estimacion_inicial;
     job->tiempo_inicio = job->ultimo_cambio_estado = ahora_ms();
 
-    placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, 0);
+    placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, -1);
 
     pthread_mutex_lock(&mutex_estados);
     list_add(colas[JOB_NEW], job);
@@ -105,4 +117,28 @@ t_job* buscar_job_por_id(int job_id){
 
 void escribir_memoria_job(char* texto, int direccion_fisica){
     //implementar
+}
+
+bool placa_solicitar_alloc(uint32_t job_id, int tamanio, uint32_t* direccion_retorno){
+    bool exito = false;
+    uint32_t direccion_paquete;
+    pthread_mutex_lock(&mutex_placa);
+
+    if (placa_solicitar_locked(PLAN_PLACA_ASIGNAR_ESPACIO, job_id, NULL, tamanio)){
+        int resultado_operacion = recibir_operacion(placa->socket);
+        
+        if (resultado_operacion != -1){
+            t_list* paquete = recibir_paquete(placa->socket);
+            
+            if (resultado_operacion == PLAN_PLACA_ASIGNAR_ESPACIO){
+                direccion_paquete = *(uint32_t*)list_get(paquete, 0);
+                *direccion_retorno = direccion_paquete;
+                exito = true;
+            } else log_error(loggerPLAN, "## (%u) - Respuesta inesperada de la Placa al ALLOC: op %d", job_id, resultado_operacion);
+            
+            list_destroy_and_destroy_elements(paquete, free);
+        }
+    }
+    pthread_mutex_unlock(&mutex_placa);
+    return exito;
 }

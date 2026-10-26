@@ -48,7 +48,7 @@ void* atender_cliente(void* arg){
 
             t_job* job = buscar_job_por_id(job_id);
             pthread_mutex_lock(&mutex_estados);
-            cambiar_estado_lock(job, READY);
+            cambiar_estado_locked(job, READY);
             pthread_mutex_unlock(&mutex_estados);
 
             free(job);

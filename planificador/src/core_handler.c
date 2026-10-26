@@ -4,6 +4,9 @@ static void atender_core(t_core* core);
 static void procesar_devolucion(t_core* core, t_list* args);
 static void procesar_init_job(t_core* core, t_list* args);
 static void desconectar_core(t_core* core);
+static t_list* leer_tramos(t_list* args, int inicio_tramos, int cantidad);
+static void retornar_direccion_core(int socket, op_code op, uint32_t direccion_retorno);
+
 
 //---------------------SIEMPRE TOMAR EL MUTEX DE ESTADOS ANTES DE LLAMAR A LAS FUNCIONES---------------------------------
 
@@ -44,6 +47,8 @@ void* atender_cliente(void* arg){
             core->socket_interrupt = -1;
             core->identificador = id;
             core->job_actual = NULL;
+            core->servicio_pendiente = NULL;
+            core->cola_servicio_pendiente = NULL;
             
             pthread_mutex_lock(&mutex_estados);
             list_add(lista_cores, core);
@@ -108,70 +113,107 @@ static void atender_core(t_core* core){
             case CORE_PLAN_PAGE_FAULT:{
                 int job_id = *(int*)list_get(args, 0);
                 int nro_pagina = *(int*)list_get(args, 1);
-                list_destroy_and_destroy_elements(args, free);
 
                 t_job* job = buscar_job_por_id(job_id);
                 pthread_mutex_lock(&mutex_estados);
-                cambiar_estado_lock(job, BLOCK);
+                cambiar_estado_locked(job, BLOCK);
                 pthread_mutex_unlock(&mutex_estados);
                 placa_solicitar(PLAN_PLACA_CARGAR_PAGINA, job_id, nro_pagina);
+                break;
             }
             case SYSCALL_ALLOC:{
-                int job_id = *(int*)list_get(args, 0);
-                int direccion = *(int*)list_get(args, 1);
-                int tamanio = *(int*)list_get(args, 2);
-                placa_solicitar(PLAN_PLACA_ASIGNAR_ESPACIO, job_id, direccion);
-                int direccion_retorno = -1;//revisar si no es responsabilidad del placa handler. tambien revisar el chequeo no bloqueante
-                while(direccion_retorno < 0){
-                    sleep(1);
-                    if (recibir_operacion(placa->socket) == PLAN_PLACA_ASIGNAR_ESPACIO){
-                        t_list* retorno = recibir_paquete(placa->socket);
-                        direccion_retorno = *(int*)list_get(retorno, 0);
-                    }
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
+                int tamanio = *(int*)list_get(args, 1);
+                uint32_t direccion_retorno = 0;
+                if (!placa_solicitar_alloc(job_id, tamanio, &direccion_retorno)){
+                    log_warning(loggerPLAN, "El job de id %u ha solicitado memoria pero placa no pudo asignarle", job_id);
+                    break;
                 }
                 retornar_direccion_core(core->socket, RETORNO_DIRECCION, direccion_retorno);
+                break;
             }
             case SYSCALL_FREE:{
                 int job_id = *(int*)list_get(args, 0);
                 int direccion = *(int*)list_get(args, 1);
                 placa_solicitar(PLAN_PLACA_LIBERAR_ESPACIO, job_id, direccion);
+                break;
             }
             case SYSCALL_LOAD_BATCH:{
-                char nombre_archivo = *(char*)list_get(args, 0);
-                int tamano = *(int*)list_get(args, 1);
-                int direccion_fisica = *(int*)list_get(args, 2);
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
+                char* nombre_archivo = string_duplicate((char*)list_get(args, 1));
+                uint32_t tamano = *(uint32_t*)list_get(args, 2);
+                int cant_tramos = *(int*)list_get(args, 3);
 
-                t_servicio* servicio_load;
-                servicio_load->tipo_servicio = SERV_LOADER;
-                servicio_load->nombre_archivo = nombre_archivo;
-                servicio_load->tamano = tamano;
-                servicio_load->direccion_fisica = direccion_fisica;
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    free(nombre_archivo);
+                    break;
+                }
 
-                encolar_servicio(servicio_load);
+                t_list* tramos = leer_tramos(args, 4, cant_tramos);//liberar cada tramo al terminar el servicio
+                
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: LOAD_BATCH", job_id);
+
+                t_servicio* servicio_load = malloc(sizeof(t_servicio));
+                servicio_load->jid = job_id;
+                servicio_load->nombre_archivo = nombre_archivo;//liberar una vez que termina el servicio
+                servicio_load->tamano_total = tamano;
+                servicio_load->tramos = tramos;
+
+                core->servicio_pendiente = servicio_load;
+                core->cola_servicio_pendiente = &cola_loader;
+                break;
             }
             case SYSCALL_LABEL:{
-                int tamano = *(int*)list_get(args, 0);
-                int direccion_fisica = *(int*)list_get(args, 1);
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
+                uint32_t tamano = *(uint32_t*)list_get(args, 1);
+                int cant_tramos = *(int*)list_get(args, 2);
 
-                t_servicio* servicio_label;
-                servicio_label->tipo_servicio = SERV_LABELER;
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    break;
+                }
+
+                t_list* tramos = leer_tramos(args, 3, cant_tramos);//liberar cada tramo al terminar el servicio
+
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: LABEL", job_id);
+
+                t_servicio* servicio_label = malloc(sizeof(t_servicio));
+                servicio_label->jid = job_id;
                 servicio_label->nombre_archivo = NULL;
-                servicio_label->tamano = tamano;
-                servicio_label->direccion_fisicas = direccion_fisica;
+                servicio_label->tamano_total = tamano;
+                servicio_label->tramos = tramos;
 
-                encolar_servicio(servicio_label);
+                core->servicio_pendiente = servicio_label;
+                core->cola_servicio_pendiente = &cola_labeler;
+                break;
             }
             case SYSCALL_REPORT:{
-                int tamano = *(int*)list_get(args, 0);
-                int direccion_fisica = *(int*)list_get(args, 1);
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
+                uint32_t tamano = *(uint32_t*)list_get(args, 1);
+                int cant_tramos = *(int*)list_get(args, 2);
 
-                t_servicio* servicio_report;
-                servicio_report->tipo_servicio = SERV_REPORT;
-                servicio_report->nombre_archivo = NULL;
-                servicio_report->tamano = tamano;
-                servicio_report->direccion_fisicas = direccion_fisica;
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    break;
+                }
 
-                encolar_servicio(servicio_report);
+                t_list* tramos = leer_tramos(args, 3, cant_tramos);//liberar cada tramo al terminar el servicio
+
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: REPORT", job_id);
+
+                t_servicio* servicio_log = malloc(sizeof(t_servicio));
+                servicio_log->jid = job_id;
+                servicio_log->nombre_archivo = NULL;
+                servicio_log->tamano_total = tamano;
+                servicio_log->tramos = tramos;
+
+                core->servicio_pendiente = servicio_log;
+                core->cola_servicio_pendiente = &cola_logger;
+                break;
             }
             default: {
                 log_warning(loggerPLAN, "Operacion recibida del Core desconocida: %d", op);
@@ -183,34 +225,73 @@ static void atender_core(t_core* core){
 }
 
 static void procesar_devolucion(t_core* core, t_list* args){
-    uint32_t motivo = *(uint32_t*)list_get(args, 0);
-    uint32_t jid = *(uint32_t*)list_get(args, 1);
-    t_registros* registros = (t_registros*)list_get(args, 2);
+    uint32_t jid = *(uint32_t*)list_get(args, 0);
+    uint32_t motivo = *(uint32_t*)list_get(args, 1);
+    t_registros registros;
+    registros.PC = *(uint32_t*)list_get(args, 2);
+    registros.P0 = *(uint32_t*)list_get(args, 3);
+    registros.P1 = *(uint32_t*)list_get(args, 4);
+    registros.P2 = *(uint32_t*)list_get(args, 5);
+    registros.P3 = *(uint32_t*)list_get(args, 6);
+    registros.P4 = *(uint32_t*)list_get(args, 7);
+    registros.P5 = *(uint32_t*)list_get(args, 8);
+    registros.AX = *(uint32_t*)list_get(args, 9);
+    registros.BX = *(uint32_t*)list_get(args, 10);
+    registros.CX = *(uint32_t*)list_get(args, 11);
+    registros.DX = *(uint32_t*)list_get(args, 12);
+    registros.E1 = *(uint32_t*)list_get(args, 13);
+    registros.E2 = *(uint32_t*)list_get(args, 14);
+    registros.E3 = *(uint32_t*)list_get(args, 15);
+
     bool termino = false;
 
     pthread_mutex_lock(&mutex_estados);
     t_job* job = core->job_actual;
-    if(job == NULL || job->jid != jid){
+    if(job == NULL || job->jid != jid) {
         pthread_mutex_unlock(&mutex_estados);
         log_error(loggerPLAN, "Devolucion inconsistente del JOB: %u", jid);
         return;
     }
 
-    job->registros = *registros;
+    job->registros = registros;
 
-    if(motivo == MOTIVO_EXIT_JOB){
-        log_info(loggerPLAN, "## (%u) - Solicito SYSCALL: EXIT", jid);
+    if(motivo == MOTIVO_EXIT_JOB) {
+        log_info(loggerPLAN, "## (%u) - Solicitó syscall: EXIT", jid);
         job->cant_syscalls++;
-        cambiar_estado_lock(job, JOB_EXIT);
+        cambiar_estado_locked(job, JOB_EXIT);
         termino = true;
     }
-    else if(motivo == MOTIVO_FIN_QUANTUM){
-        log_info(loggerPLAN, "## (%u) - Desalojado por FIN DE QUANTUM", jid);
-        cambiar_estado_lock(job, JOB_READY);
-    } else{
-        pthread_mutex_unlock(&mutex_estados);
+    else if(motivo == MOTIVO_FIN_QUANTUM) {
+        log_info(loggerPLAN, "## (%u) - Desalojado por fin de quantum", jid);
+        cambiar_estado_locked(job, JOB_READY);
+        sem_post(&sem_ready);
+    } 
+    else if(motivo == MOTIVO_SYSCALL_BLOQ) {
+        if (core->servicio_pendiente == NULL){
+            log_error(loggerPLAN, "## (%u) - No hay servicio encolado", jid);
+            cambiar_estado_locked(job, JOB_READY);
+            core->cola_servicio_pendiente = NULL;
+            sem_post(&sem_ready);
+        }
+        else if (core->cola_servicio_pendiente == NULL){
+            log_error(loggerPLAN, "## (%u) - No hay cola para el servicio encolado", jid);
+            list_destroy_and_destroy_elements(core->servicio_pendiente->tramos, free);
+            free(core->servicio_pendiente->nombre_archivo);
+            free(core->servicio_pendiente);
+            core->servicio_pendiente = NULL;
+            cambiar_estado_locked(job, JOB_READY);
+            sem_post(&sem_ready);
+        } else {
+            cambiar_estado_locked(job, JOB_BLOCK);
+            encolar_servicio(core->cola_servicio_pendiente, core->servicio_pendiente);
+            core->servicio_pendiente = NULL;
+            core->cola_servicio_pendiente = NULL;
+        }
+    }
+    else {
         log_error(loggerPLAN, "## (%u) - Motivo de devolucion desconocido", jid);
-        return;
+        cambiar_estado_locked(job, JOB_READY);
+        sem_post(&sem_ready);
     }
 
     marcar_core_libre(core);
@@ -220,9 +301,6 @@ static void procesar_devolucion(t_core* core, t_list* args){
         loguear_fin_job(job, "EXIT");
        // placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, jid, NULL);
         sem_post(&sem_multiprogramacion);
-    }
-    else{
-        sem_post(&sem_ready);
     }
 }
 
@@ -250,7 +328,7 @@ static void desconectar_core(t_core* core){
     if(!core->ocupado){
         sem_trywait(&sem_cores_libres); // estaba liberando un core libre cuando en readlidad estaba ocupado
     }else if(core->job_actual != NULL){
-        cambiar_estado_lock(core->job_actual, JOB_READY); // llevamos el job a ready
+        cambiar_estado_locked(core->job_actual, JOB_READY); // llevamos el job a ready
         volver_a_ready = true;
     }
     pthread_mutex_unlock(&mutex_estados);
@@ -260,4 +338,22 @@ static void desconectar_core(t_core* core){
     log_info(loggerPLAN, "## Core desconectado : %d", core->identificador);
     // podriamos hacer un free(core), pero si llega a haber algun timer de quantum con su puntero podria generar algun fallo
     // hay q resolver ese memory leak mas adelante
+}
+
+static t_list* leer_tramos(t_list* args, int inicio_tramos, int cantidad){
+    t_list* retorno = list_create();
+    for(int i = 0; i < cantidad; i++){
+        t_tramo* tramo = malloc(sizeof(t_tramo)); //liberar cuando termina el servicio
+        tramo->direccion_fisica = *(uint32_t*)list_get(args, inicio_tramos + (2*i));
+        tramo->tamano = *(uint32_t*)list_get(args, inicio_tramos + 1 + (2*i));
+        list_add(retorno, tramo);
+    }
+    return retorno;
+}
+
+void retornar_direccion_core(int socket, op_code op, uint32_t direccion_retorno){
+    t_paquete* paquete = crear_paquete(op);
+    agregar_a_paquete(paquete, &direccion_retorno, sizeof(uint32_t));
+    enviar_paquete(paquete, socket);
+    eliminar_paquete(paquete);
 }

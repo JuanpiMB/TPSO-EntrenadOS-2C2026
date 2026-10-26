@@ -1,7 +1,18 @@
 #include "servicios.h"
 
-void encolar_servicio(t_servicio* servicio){
-    queue_push(cola_servicios->cola, servicio);
+void encolar_servicio(t_cola_servicio* cola_servicio, t_servicio* servicio){
+    pthread_mutex_lock(&(cola_servicio->mutex_servicio));
+    queue_push(cola_servicio->cola, servicio);
+    pthread_mutex_unlock(&(cola_servicio->mutex_servicio));
+    sem_post(&(cola_servicio->sem_servicio));
+}
+
+t_servicio* desencolar_servicio(t_cola_servicio* cola_servicio){
+    sem_wait(&(cola_servicio->sem_servicio));
+    pthread_mutex_lock(&(cola_servicio->mutex_servicio));
+    t_servicio* servicio_retorno = queue_pop(cola_servicio->cola);
+    pthread_mutex_unlock(&(cola_servicio->mutex_servicio));
+    return servicio_retorno;
 }
 
 char* recibir_input_teclado(int tam_bytes){
@@ -19,12 +30,14 @@ char* recibir_input_teclado(int tam_bytes){
         memcpy(input, raw_input, tam_bytes);
         log_info(loggerPLAN, "Comando truncado: %.*s", tam_bytes, input);
     } else {
-        memcpy(input, raw_input, len_input);
-        memset(input, '\0', tam_bytes - len_input);
-        log_info(loggerPLAN, "Comando ingresado: %.*s", tam_bytes, input);
+        log_info(loggerPLAN, "Ingrese la cantidad de caracteres solicitada");
     }
     free(raw_input);
     return input;
+}
+
+void recorrer_tramo(t_tramo tramo){
+    
 }
 
 void loader(void* archivo, int tamano, int direccion_fisica){
