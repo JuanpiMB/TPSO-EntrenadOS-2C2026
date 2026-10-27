@@ -40,7 +40,9 @@ int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina);
 uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina);
 
 uint64_t proximo_acceso(void);
+uint32_t ejecutar_reemplazo(void);
 static bool elegir_victima_lru(t_job** job_v, uint32_t* pag_v);
+static bool elegir_victima_clock(t_job** job_v, uint32_t* pag_v);
 
 void deslockear_paginas(uint32_t jid);
 

@@ -165,6 +165,45 @@ void* atender_cliente(void* arg) {
                 eliminar_paquete(resp);
                 break;
 
+            case PLAN_PLACA_LEER: {
+                t_list* valores = recibir_paquete(socket_cliente);
+                uint32_t jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t dir = *(uint32_t*) list_get(valores, 1);
+                uint32_t tam = *(uint32_t*) list_get(valores, 2);
+                list_destroy_and_destroy_elements(valores, free);
+
+                void* buffer = malloc(tam);
+                bool ok = leer_datos(jid, dir, tam, buffer);
+
+                t_paquete* r;
+                if (ok) {
+                    r = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
+                    agregar_a_paquete(r, buffer, tam);       // bytes crudos, sin +1: no es un string
+                } else {
+                    r = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
+                }
+                enviar_paquete(r, socket_cliente);
+                eliminar_paquete(r);
+                free(buffer);
+                break;
+            }
+
+            case PLAN_PLACA_ESCRIBIR: {
+                t_list* valores = recibir_paquete(socket_cliente);
+                uint32_t jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t dir = *(uint32_t*) list_get(valores, 1);
+                uint32_t tam = *(uint32_t*) list_get(valores, 2);
+                void* contenido = list_get(valores, 3);
+
+                bool ok = escribir_datos(jid, dir, tam, contenido);
+                list_destroy_and_destroy_elements(valores, free);   // recién después de escribir
+
+                t_paquete* r = crear_paquete(ok ? PLACA_PLAN_RESPUESTA_OK : PLACA_PLAN_SIN_ESPACIO);
+                enviar_paquete(r, socket_cliente);
+                eliminar_paquete(r);
+                break;
+            }
+
             default:
                 log_warning(loggerPLACA, "Conexión desconocida - op: %d", cod);
                 resp = crear_paquete(HANDSHAKE_ERROR);

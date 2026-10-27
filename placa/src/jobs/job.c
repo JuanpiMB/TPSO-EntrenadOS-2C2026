@@ -80,13 +80,13 @@ void finalizar_job(uint32_t jid) {
         return;
     }
 
-    // Removerlo de la lista antes de liberar su memoria
+    
     list_remove(jobs, index_a_eliminar);
     pthread_mutex_unlock(&mutex_jobs);
 
     pthread_mutex_lock(&job->mutex_tabla);
 
-    // Liberar marcos asignados y estructura en offload
+    
     for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
         t_entrada_pagina* entrada = &job->tabla_paginas[i];
         if (entrada->presente && entrada->numero_marco >= 0) {
@@ -152,7 +152,7 @@ bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {
 
     pthread_mutex_lock(&job->mutex_tabla);
 
-    // Si el protocolo pide liberar todas las páginas del job:
+   
     for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
         t_entrada_pagina* entrada = &job->tabla_paginas[i];
         if (entrada->presente && entrada->numero_marco >= 0) {
@@ -247,21 +247,25 @@ void deslockear_paginas(uint32_t jid) {
 }
 
 
-int32_t ejecutar_reemplazo(void) {
+uint32_t ejecutar_reemplazo(void) {
+    bool usar_clock = (strcmp(configPLACA->algoritmo_reemplazo, "CLOCK-M") == 0);
+
     pthread_mutex_lock(&mutex_jobs);
 
     while (true) {
         t_job* job_v = NULL;
         uint32_t pag_v = 0;
 
-        if (!elegir_victima_lru(&job_v, &pag_v)) {   // más adelante: Clock-M según config
+        bool hay = usar_clock ? elegir_victima_clock(&job_v, &pag_v) : elegir_victima_lru(&job_v, &pag_v);
+
+        if (!hay) {
             pthread_mutex_unlock(&mutex_jobs);
             return -1;
         }
 
         pthread_mutex_lock(&job_v->mutex_tabla);
 
-        // Re-verificar: pudo cambiar desde que la elegimos
+        
         if (pag_v >= job_v->cantidad_paginas) { pthread_mutex_unlock(&job_v->mutex_tabla); continue; }
         t_entrada_pagina* e = &job_v->tabla_paginas[pag_v];
         if (!e->presente || e->lockeada)       { pthread_mutex_unlock(&job_v->mutex_tabla); continue; }
@@ -310,4 +314,77 @@ static bool elegir_victima_lru(t_job** job_v, uint32_t* pag_v) {
         pthread_mutex_unlock(&job->mutex_tabla);
     }
     return hay;
+}
+
+
+static bool elegir_victima_clock(t_job** job_v, uint32_t* pag_v) {
+    uint32_t n = configPLACA->tam_memoria / configPLACA->tam_pagina;
+    t_duenio_marco* duenios = calloc(n, sizeof(t_duenio_marco));
+
+    uint32_t candidatos = 0;
+    for (int j = 0; j < list_size(jobs); j++) {
+        t_job* job = list_get(jobs, j);
+        pthread_mutex_lock(&job->mutex_tabla);
+        for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
+            t_entrada_pagina* e = &job->tabla_paginas[i];
+            if (e->presente && !e->lockeada && e->numero_marco >= 0) {
+                duenios[e->numero_marco].job = job;
+                duenios[e->numero_marco].pagina = i;
+                candidatos++;
+            }
+        }
+        pthread_mutex_unlock(&job->mutex_tabla);
+    }
+
+    if (candidatos == 0) {
+        free(duenios);
+        return false;
+    }
+
+    bool encontrada = false;
+    for (int ronda = 0; ronda < 3 && !encontrada; ronda++) {
+
+        
+        for (uint32_t k = 0; k < n && !encontrada; k++) {
+            uint32_t m = (puntero_clock + k) % n;
+            t_job* job = duenios[m].job;
+            if (job == NULL) continue;
+
+            pthread_mutex_lock(&job->mutex_tabla);
+            if (duenios[m].pagina < job->cantidad_paginas) {
+                t_entrada_pagina* e = &job->tabla_paginas[duenios[m].pagina];
+                if (!e->uso && !e->modificado) {
+                    *job_v = job;
+                    *pag_v = duenios[m].pagina;
+                    puntero_clock = (m + 1) % n;
+                    encontrada = true;
+                }
+            }
+            pthread_mutex_unlock(&job->mutex_tabla);
+        }
+        if (encontrada) break;
+
+        for (uint32_t k = 0; k < n && !encontrada; k++) {
+            uint32_t m = (puntero_clock + k) % n;
+            t_job* job = duenios[m].job;
+            if (job == NULL) continue;
+
+            pthread_mutex_lock(&job->mutex_tabla);
+            if (duenios[m].pagina < job->cantidad_paginas) {
+                t_entrada_pagina* e = &job->tabla_paginas[duenios[m].pagina];
+                if (!e->uso && e->modificado) {
+                    *job_v = job;
+                    *pag_v = duenios[m].pagina;
+                    puntero_clock = (m + 1) % n;
+                    encontrada = true;
+                } else {
+                    e->uso = false;
+                }
+            }
+            pthread_mutex_unlock(&job->mutex_tabla);
+        }
+    }
+
+    free(duenios);
+    return encontrada;
 }

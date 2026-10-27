@@ -59,15 +59,93 @@ void liberar_marco(uint32_t nro_marco) {
     pthread_mutex_unlock(&mutex_marcos);
 }
 
-void leer_memoria(void* destino, uint32_t direccion_fisica, uint32_t tamanio) {
-    uint8_t* base = (uint8_t*)memoria_usuario;
-    memcpy(destino, base + direccion_fisica, tamanio);
+// Busca la entrada del Job que está residente en ese marco.
+// Llamar con job->mutex_tabla tomado.
+static t_entrada_pagina* entrada_por_marco(t_job* job, uint32_t marco) {
+    for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
+        t_entrada_pagina* e = &job->tabla_paginas[i];
+        if (e->presente && e->numero_marco == (int32_t) marco) return e;
+    }
+    return NULL;
 }
 
-void escribir_memoria(void* origen, uint32_t direccion_fisica, uint32_t tamanio) {
-    uint8_t* base = (uint8_t*)memoria_usuario;
-    memcpy(base + direccion_fisica, origen, tamanio);
+static bool validar_espacio(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio, void* buffer, bool escritura) {
+    if (tamanio == 0) return false;
+
+    t_job* job = buscar_job(jid);
+    if (job == NULL) return false;
+
+    uint32_t tp = configPLACA->tam_pagina;
+    uint32_t marco_ini = dir_fisica / tp;
+    uint32_t marco_fin = (dir_fisica + tamanio - 1) / tp;
+
+    pthread_mutex_lock(&job->mutex_tabla);
+
+    // 1. Todo el rango tiene que caer en páginas residentes de ESTE Job
+    for (uint32_t marco = marco_ini; marco <= marco_fin; marco++) {
+        if (entrada_por_marco(job, marco) == NULL) {
+            pthread_mutex_unlock(&job->mutex_tabla);
+            return false;
+        }
+    }
+
+    // 2. Actualizar bits y acceder a memoria
+    for (uint32_t marco = marco_ini; marco <= marco_fin; marco++) {
+        t_entrada_pagina* e = entrada_por_marco(job, marco);
+        e->uso = true;
+        e->ultimo_uso = proximo_acceso();
+        if (escritura) e->modificado = true;
+    }
+
+    if (escritura){
+        escribir_memoria(buffer, dir_fisica, tamanio);
+    }
+    
+    else{
+        leer_memoria(buffer, dir_fisica, tamanio);
+    }   
+
+    pthread_mutex_unlock(&job->mutex_tabla);
+
+    usleep(configPLACA->retardo_memoria * 1000);   // fuera del mutex
+
+    log_info(loggerPLACA, "## JID: %u - %s - Dir. Física: %u - Tamaño: %u",
+             jid, escritura ? "Escritura" : "Lectura", dir_fisica, tamanio);
+    return true;
 }
+
+bool leer_datos(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio, void* destino) {
+    if (!(validar_espacio(jid, dir_fisica, tamanio, destino, false))){
+        return false;
+    }
+    if (!(leer_memoria(destino, dir_fisica, tamanio))){
+        return false;
+    }
+    log_info(loggerPLACA, "## JID: %u - %s - Dir. Física: %u - Tamaño: %u",
+             jid, "Lectura", dir_fisica, tamanio);
+    return true;
+
+}
+
+bool escribir_datos(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio, void* origen) {
+    if (!(validar_espacio(jid, dir_fisica, tamanio, origen, false))){
+        return false;
+    }
+    if (!(escribir_memoria(origen, dir_fisica, tamanio))){
+        return false;
+    }
+    log_info(loggerPLACA, "## JID: %u - %s - Dir. Física: %u - Tamaño: %u",
+             jid, "Escritura", dir_fisica, tamanio);
+    return true;
+}
+
+bool leer_memoria(void* destino, uint32_t direccion_fisica, uint32_t tamanio){
+    return true;
+}
+bool escribir_memoria(void* origen, uint32_t direccion_fisica, uint32_t tamanio){
+    return true;
+}
+
 
 uint32_t cantidad_marcos_libres(void) {
     uint32_t libres = 0;
@@ -85,32 +163,4 @@ uint32_t cantidad_marcos_totales(void) {
     return cant_marcos;
 }
 
-int ejecutar_reemplazo(void) {
-    t_job* job_victima = NULL;
-    t_entrada_pagina* victima = elegir_victima(&job_victima);
-
-    if (victima == NULL || job_victima == NULL) {
-        return -1;
-    }
-
-    int marco = victima->numero_marco;
-
-    if (victima->modificado) {
-        void* contenido = malloc(tam_pagina);
-        leer_memoria(contenido, (uint32_t)marco * tam_pagina, tam_pagina);
-        offload_escribir_pagina(job_victima->jid, victima->numero_pagina, contenido);
-        free(contenido);
-
-        log_info(loggerPLACA, "## JID: %d - Bajada al Offload - Página: %d",
-                 job_victima->jid, victima->numero_pagina);
-    }
-
-    log_info(loggerPLACA, "## Reemplazo - Marco: %d - JID Víctima: %d - Página Víctima: %d",
-             marco, job_victima->jid, victima->numero_pagina);
-
-    victima->presente     = false;
-    victima->numero_marco = -1;
-
-    return marco;
-}
 
