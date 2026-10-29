@@ -1,58 +1,69 @@
 #include "main.h"
- 
-void* atender_cliente(void* arg);
- 
+void* atender_cliente(void* arg) {
+    int socket_cliente = *((int*)arg);
+    free(arg);
+    bool conectado = true;
+    while (conectado) {
+        int cod = recibir_operacion(socket_cliente);
+        switch (cod) {
+            case HANDSHAKE_PLANIFICADOR: {
+                t_paquete* resp = crear_paquete(HANDSHAKE_OK);
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                log_info(loggerSTOR, "## Módulo: Planificador");
+                break;
+            }
+            case PLAN_STOR_GUARDAR_CHECKPOINT: {
+                log_info(loggerSTOR, "Solicitud para Guardar Checkpoint recibida");
+                // Más adelante llamaremos a la función guardar_checkpoint(...)
+                break;
+            }
+            case PLAN_STOR_CARGAR_CHECKPOINT: {
+                log_info(loggerSTOR, "Solicitud para Cargar Checkpoint recibida");
+                // Más adelante llamaremos a la función cargar_checkpoint(...)
+                break;
+            }
+            case PLAN_STOR_ELIMINAR_CHECKPOINT: {
+                log_info(loggerSTOR, "Solicitud para Eliminar Checkpoint recibida");
+                // Más adelante llamaremos a la función eliminar_checkpoint(...)
+                break;
+            }
+            case -1:
+                log_info(loggerSTOR, "Planificador desconectado");
+                conectado = false;
+                break;
+            default:
+                log_warning(loggerSTOR, "Código de operación desconocido recibido: %d", cod);
+                break;
+        }
+    }
+    liberar_conexion(socket_cliente);
+    return NULL;
+}
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         printf("Uso: %s <config>\n", argv[0]);
         return 1;
     }
-
-    // 1. Config y logger
+    // 1. Iniciar configuración y logger
     iniciar_config(argv[1]);
     log_info(loggerSTOR, "## Storage iniciando...");
-
-    // 2. Levantar servidor (atiende solo al Planificador)
+    // 2. Montar / Formatear el Filesystem
+    iniciar_filesystem();
+    // 3. Levantar servidor (atiende al Planificador)
     int socketServidor = crearConexionServidor(configSTOR->puerto_escucha);
     log_info(loggerSTOR, "## Servidor escuchando en puerto %s", configSTOR->puerto_escucha);
- 
-    // 3. Aceptar conexiones
+    // 4. Bucle para aceptar conexiones de clientes
     while (1) {
         int cliente = esperarCliente(socketServidor);
         int* clientePtr = malloc(sizeof(int));
         *clientePtr = cliente;
- 
         pthread_t hilo;
         pthread_create(&hilo, NULL, atender_cliente, clientePtr);
         pthread_detach(hilo);
     }
- 
+    // Limpieza final de recursos
+    destruir_filesystem();
     liberar_config();
     return 0;
-}
- 
-void* atender_cliente(void* arg) {
-    int socket_cliente = *((int*)arg);
-    free(arg);
- 
-    op_code cod = recibir_operacion(socket_cliente);
-    t_paquete* resp;
- 
-    switch (cod) {
-        case HANDSHAKE_PLANIFICADOR:
-            resp = crear_paquete(HANDSHAKE_OK);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            log_info(loggerSTOR, "## Módulo: Planificador");
-            break;
- 
-        default:
-            log_warning(loggerSTOR, "Conexión desconocida - op: %d", cod);
-            resp = crear_paquete(HANDSHAKE_ERROR);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            break;
-    }
- 
-    return NULL;
 }
