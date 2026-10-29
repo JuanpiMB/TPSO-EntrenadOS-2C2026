@@ -75,7 +75,7 @@ void* atender_cliente(void* arg) {
                 resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
-                log_info(loggerPLACA, "## Módulo: Planificador");
+                log_info(loggerPLACA, "## Módulo: Planificador conectado");
                 break;
     
             case HANDSHAKE_CORE:
@@ -84,7 +84,7 @@ void* atender_cliente(void* arg) {
                 resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
-                log_info(loggerPLACA, "## Módulo: Core");
+                log_info(loggerPLACA, "## Módulo: Core conectado");
                 break;
 
             case PLAN_PLACA_CREAR_JOB:
@@ -190,10 +190,18 @@ void* atender_cliente(void* arg) {
             
 
 
+            case CORE_PLACA_DESLOCK_PAGINAS:
             case PLAN_PLACA_DESLOCK_PAGINAS:                
                 jid = *(uint32_t*) list_get(valores, 0);
                 deslockear_paginas(jid);
-                resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                
+                
+                if(cod = PLAN_PLACA_DESLOCK_PAGINAS){
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                }
+                else{
+                    resp = crear_paquete(PLACA_CORE_RESPUESTA_OK);
+                }                
                 responder(socket_cliente,resp);
                 break;
 

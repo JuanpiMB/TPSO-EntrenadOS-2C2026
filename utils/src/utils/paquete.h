@@ -65,6 +65,7 @@ typedef enum {
     PLACA_CORE_ESCRITURA_OK     = 408,
     CORE_PLACA_DESLOCK_PAGINAS  = 409,  // Core -> Placa: JID
     PLACA_CORE_ERROR            = 410,  // Placa -> Core: error al ejecutar
+    PLACA_CORE_RESPUESTA_OK     = 411, 
  
     // Planificador <-> Storage 
     PLAN_STOR_GUARDAR_CHECKPOINT    = 500,  // Planificador -> Storage: nombre + datos
