@@ -29,6 +29,7 @@ typedef enum {
     PLAN_EJECUTAR_JOB = 103, // Planificador -> Core: JID + registros
     RESPUESTA_OK = 104, // respuesta generica para indicar que todo salio bien, sin datos extra
     RETORNO_DIRECCION = 105, //respuesta de la memoria asignada con alloc
+    RESPUESTA_ERROR = 106, //respuesta generica de error
  
     // Syscalls Core -> Planificador
     SYSCALL_INIT_JOB            = 200,

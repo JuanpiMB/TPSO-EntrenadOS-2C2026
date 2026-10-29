@@ -17,21 +17,28 @@ t_servicio* desencolar_servicio(t_cola_servicio* cola_servicio){
 
 char* recibir_input_teclado(int tam_bytes){
     char* raw_input = string_new();
-    string_append(&raw_input, readline(">"));
-    int len_input = string_length(raw_input);
+    int len_raw_input = 0;
+    char* input = calloc(tam_bytes, sizeof(char));
 
-    char* input = malloc(tam_bytes);
-
-    if(raw_input == NULL) log_warning(loggerPLAN, "El comando ingresado no contiene bytes");
-
-    if(len_input >= tam_bytes){
-        if (len_input > tam_bytes) log_warning(loggerPLAN, "El comando ingresado excede el tamaño máximo permitido de %d bytes. Se truncará el comando a %d bytes.", tam_bytes, tam_bytes);
-    
-        memcpy(input, raw_input, tam_bytes);
-        log_info(loggerPLAN, "Comando truncado: %.*s", tam_bytes, input);
-    } else {
-        log_info(loggerPLAN, "Ingrese la cantidad de caracteres solicitada");
+    while(len_raw_input < tam_bytes){
+        char* linea = readline(">");
+        if (linea == NULL) {
+            log_warning(loggerPLAN, "No se realizo la escritura porque no se completo");
+            free(raw_input);
+            free(linea);
+            return NULL;
+        }
+        string_append(&raw_input, linea);
+        free(linea);
+        len_raw_input = string_length(raw_input);
+        int caracteres_restantes = tam_bytes - len_raw_input;
+        if (caracteres_restantes > 0) log_warning(loggerPLAN, "Faltan %d caracteres", caracteres_restantes);
     }
+
+    if (len_raw_input > tam_bytes) log_warning(loggerPLAN, "El comando ingresado excede el tamaño máximo permitido de %d bytes. Se truncará el comando a %d bytes.",
+        tam_bytes, tam_bytes);
+
+    memcpy(input, raw_input, tam_bytes);
     free(raw_input);
     return input;
 }
@@ -40,24 +47,12 @@ void recorrer_tramo(t_tramo tramo){
     
 }
 
-void loader(void* archivo, int tamano, int direccion_fisica){
-
-}
-
-void labeler(int tamano, int direccion_fisica){
-    char* input = recibir_input_teclado(tamano);
-    escribir_memoria_job(input, direccion_fisica);
-}
-
-void report(int tamano, int direccion_fisica){
-
-}
-
-
 //-----------------------------FINALIZACION SERVICIO-----------------------------------
 
 static void finalizar_servicio(t_servicio* servicio, const char* nombre_servicio){
     placa_solicitar(PLAN_PLACA_DESLOCK_PAGINAS, servicio->jid, NULL, -1);
+    log_info(loggerPLAN, "## (%u) Envio de desloqueo de paginas", servicio->jid);
+
 
     pthread_mutex_lock(&mutex_estados);
     t_job* job = buscar_job_por_id(servicio->jid); 
@@ -93,7 +88,7 @@ void ejecutar_loader(t_servicio* servicio){
     }
 
     //tenemos que hacer que haya un retardo, dado en la config del planificador:
-    usleep(configPLAN->retardo_loader);
+    usleep((configPLAN->retardo_loader)*1000);
 
     for(int i = 0 ; i < list_size(servicio->tramos) ; i++){
         t_tramo* tramo = list_get(servicio->tramos, i);
@@ -109,9 +104,14 @@ void ejecutar_loader(t_servicio* servicio){
 }
 
 void ejecutar_labeler(t_servicio* servicio){
-    log_info(loggerPLAN, "## (%u) Ingrese %u caracteres: ", servicio->jid, servicio->tamano_total);
+    log_info(loggerPLAN, "## (%u) - Ingrese %u caracteres: ", servicio->jid, servicio->tamano_total);
     char* input = recibir_input_teclado(servicio->tamano_total);
+    if (input == NULL){
+        log_warning(loggerPLAN, "No se realizo la escritura de datos");
+        return;
+    }
     int offset_lectura = 0; // sirve para saber que porcion del string ya escribimos
+
 
     for( int i = 0; i < list_size(servicio->tramos) ; i++){
         t_tramo* tramo = list_get(servicio->tramos, i);

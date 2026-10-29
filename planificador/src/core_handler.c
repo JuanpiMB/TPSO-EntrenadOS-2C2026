@@ -114,8 +114,20 @@ static void atender_core(t_core* core){
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int tamanio = *(int*)list_get(args, 1);
                 uint32_t direccion_retorno = 0;
+
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    enviar_op(core->socket, RESPUESTA_ERROR);
+                    break;
+                }
+
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: ALLOC", job_id);
+                job_recibido->cant_syscalls++;
+
                 if (!placa_solicitar_alloc(job_id, tamanio, &direccion_retorno)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado memoria pero placa no pudo asignarle", job_id);
+                    enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
                 }
                 retornar_direccion_core(core->socket, RETORNO_DIRECCION, direccion_retorno);
@@ -124,7 +136,23 @@ static void atender_core(t_core* core){
             case SYSCALL_FREE:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int direccion = *(int*)list_get(args, 1);
-                if (!placa_solicitar(PLAN_PLACA_LIBERAR_ESPACIO, job_id, NULL, direccion)) log_warning(loggerPLAN, "El job de id %u ha solicitado libterar memoria en la direccion %d pero placa no pudo liberarla", job_id, direccion);
+
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    enviar_op(core->socket, RESPUESTA_ERROR);
+                    break;
+                }
+
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: FREE", job_id);
+                job_recibido->cant_syscalls++;
+
+                if (!placa_solicitar(PLAN_PLACA_LIBERAR_ESPACIO, job_id, NULL, direccion)){
+                    log_warning(loggerPLAN, "El job de id %u ha solicitado libterar memoria en la direccion %d pero placa no pudo liberarla", job_id, direccion);
+                    enviar_op(core->socket, RESPUESTA_ERROR);
+                    break;
+                }
+                enviar_op(core->socket, RESPUESTA_OK);
                 break;
             }
             case SYSCALL_LOAD_BATCH:{
@@ -168,6 +196,7 @@ static void atender_core(t_core* core){
                 t_list* tramos = leer_tramos(args, 3, cant_tramos);//liberar cada tramo al terminar el servicio
 
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: LABEL", job_id);
+                job_recibido->cant_syscalls++;
 
                 t_servicio* servicio_label = malloc(sizeof(t_servicio));
                 servicio_label->jid = job_id;
@@ -341,6 +370,7 @@ static void procesar_init_job(t_core* core, t_list* args){
 
     t_job* job = crear_job(path);
     if (job == NULL) log_error(loggerPLAN, "El Job %u no pudo crear un nuevo Job desde %s", jid, path);
+    job->cant_syscalls++;
     enviar_op(core->socket, RESPUESTA_OK); // ES LO QUE NECESITA EL CORE PARA CONTINUAR SU EJECUCION.
 }
 
