@@ -1,7 +1,7 @@
 #include "job.h"
 
 static uint32_t contador_jid = 0; // Variable para asignar el próximo JID disponible
-static pthread_mutex_t mutex_jid = PTHREAD_MUTEX_INITIALIZER; // Mutex para el acceso a contador de jid
+pthread_mutex_t mutex_jid = PTHREAD_MUTEX_INITIALIZER; // Mutex para el acceso a contador de jid
 
 uint32_t siguiente_jid(){//REVISAR ESTA MAL
     pthread_mutex_lock(&mutex_jid);
@@ -88,8 +88,12 @@ t_job* crear_job(char* path){
     job->estimacion_prox_rafaga = configPLAN->estimacion_inicial;
     job->tiempo_inicio = job->ultimo_cambio_estado = ahora_ms();
 
-    placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, -1);
-
+    if (!placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, -1)) {
+        log_warning(loggerPLAN, "Error al crear el job de job id %u", job->jid);
+        free(job->path);
+        free(job);
+        return NULL;
+    }
     char* jid_str = string_itoa(job->jid);
 
     pthread_mutex_lock(&mutex_estados);
@@ -162,12 +166,12 @@ bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano,
     agregar_a_paquete(paquete, &tamano, sizeof(int));
     agregar_a_paquete(paquete, buffer, tamano); // buffer no va con & pq ya es un puntero
 
-    enviar_paquete(paquete, socket_placa);
+    enviar_paquete(paquete, placa->socket);
     eliminar_paquete(paquete);
     
-    int respuesta = recibir_operacion(socket_placa);
+    int respuesta = recibir_operacion(placa->socket);
     if(respuesta != -1){
-        t_list* valores = recibir_paquete(socket_placa);
+        t_list* valores = recibir_paquete(placa->socket);
         list_destroy_and_destroy_elements(valores, free);
     }
 
@@ -182,7 +186,7 @@ bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano,
     return true;
 }
 
-bool placa_leer_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano){
+void* placa_leer_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano){
     pthread_mutex_lock(&mutex_placa);
 
     t_paquete* paquete = crear_paquete(PLAN_PLACA_LEER);
@@ -190,14 +194,14 @@ bool placa_leer_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano){
     agregar_a_paquete(paquete, &direccion_fisica, sizeof(uint32_t));
     agregar_a_paquete(paquete, &tamano, sizeof(int));
 
-    enviar_paquete(paquete, socket_placa);
+    enviar_paquete(paquete, placa->socket);
     eliminar_paquete(paquete);
 
-    int respuesta = recibir_operacion(socket_placa);
+    int respuesta = recibir_operacion(placa->socket);
     void* datos_leidos = NULL;
 
-    if(respuesa == PLACA_PLAN_RESPUESTA_DATOS){
-        t_list* paquete_recibido = recibir_paquete(socket_placa);
+    if(respuesta == PLACA_PLAN_RESPUESTA_DATOS){
+        t_list* paquete_recibido = recibir_paquete(placa->socket);
         void* payload = list_get(paquete_recibido, 0);
 
         datos_leidos = malloc(tamano);
@@ -208,7 +212,7 @@ bool placa_leer_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano){
     }
     else{
         if(respuesta != -1){
-            t_list* vacio = recibir_paquete(socket_placa);
+            t_list* vacio = recibir_paquete(placa->socket);
             list_destroy_and_destroy_elements(vacio, free);
         }
         log_error(loggerPLAN, "Error al leer memoria de la Placa para el Job: %u", jid);

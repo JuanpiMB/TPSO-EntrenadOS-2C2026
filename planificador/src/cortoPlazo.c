@@ -45,16 +45,6 @@ int identificar_algoritmo_planificacion(char* algoritmo_planificacion){
     else return -1;
 }
 
-pthread_t iniciar_hilo_planificador_corto_plazo(){
-    log_info(loggerPLAN, "HACER");
-
-}
-
-t_core* obtener_core_por_id(int id){
-    log_info(loggerPLAN, "HACER");
-
-}
-
 void enviar_interrupcion(int socket_cpu, int jid, int motivo){
     t_paquete* paquete = crear_paquete(motivo);
     agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
@@ -69,11 +59,6 @@ static t_core* obtener_core_libre(){
         if(c->ocupado == false) return c;
     }
     return NULL;
-}
-
-int cantidad_colas (t_list* algoritmos_colas){
-    log_info(loggerPLAN, "HACER");
-
 }
 
 void encolar_en_ready(t_job* job){
@@ -140,11 +125,6 @@ t_job* elegir_proximo_hrrn(void){
     t_job* elegido = list_get_maximum(colas[JOB_READY], mayor_ratio);
     list_remove_element(colas[JOB_READY], elegido);
     return elegido;
-}
-
-t_core* buscar_core_menor_prioridad(){
-    log_info(loggerPLAN, "HACER");
-
 }
 
 void* hilo_planificador_corto_plazo(void* args){

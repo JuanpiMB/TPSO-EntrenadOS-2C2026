@@ -1,6 +1,4 @@
 #include "servicios.h"
-#include "utilsPlanificador/job.h"
-#include "utilsPlanificador/structuresPlanificador.h"
 
 void encolar_servicio(t_cola_servicio* cola_servicio, t_servicio* servicio){
     pthread_mutex_lock(&(cola_servicio->mutex_servicio));
@@ -130,16 +128,16 @@ void ejecutar_labeler(t_servicio* servicio){
 void ejecutar_report(t_servicio* servicio){
     FILE* archivo = fopen(configPLAN->path_reportes, "a"); // a: append
 
-    for( int i = 0 ; i < list_size(servicio->tramos) ; i++ ){
+    for (int i = 0; i < list_size(servicio->tramos); i++){
         t_tramo* tramo = list_get(servicio->tramos, i);
-        void* buffer = placa_escribir_memoria(servicio->jid, tramo->direccion_fisica, tramo->tamano);
+        void* buffer = placa_leer_memoria(servicio->jid, tramo->direccion_fisica, tramo->tamano);
 
         log_info(loggerPLAN, "## (%u) - Escribiendo reporte en: %s", servicio->jid, configPLAN->path_reportes);
         // el de arriba escribe en el logger del planificador, y el de abajo escribe en el archivo, pide ambas el enunciado
         fprintf(archivo, "## (%u) - ", servicio->jid);
 
-        for( int j = 0 ; j < tramo->tamano ; j++ ){
-            fprintf(archivo, "%02X", (uint8_t* buffer[j]));
+        for (int j = 0 ; j < tramo->tamano ; j++){
+            fprintf(archivo, "%02X", ((uint8_t*)buffer)[j]);
         }
         fprintf(archivo, "\n");
         free(buffer);
@@ -150,17 +148,19 @@ void ejecutar_report(t_servicio* servicio){
 
 //---------------------------------- HILO DE CADA SERVICIO ------------------------------------------------
 
-void* hilo_labeler(){
+void* hilo_labeler(void* arg){
+    (void)arg;
     while(1){
         t_servicio* servicio = desencolar_servicio(&cola_labeler);
         log_info(loggerPLAN, "## (%u) - Inicia labeler...", servicio->jid);
-        ejercutar_labeler(servicio);
+        ejecutar_labeler(servicio);
         finalizar_servicio(servicio, "Labeler");    
     }
     return NULL;
 }
 
-void* hilo_loader(){
+void* hilo_loader(void* arg){
+    (void)arg;
     while (1){
         t_servicio* servicio = desencolar_servicio(&cola_loader);
         log_info(loggerPLAN, "## (%u) - Inicia loader...", servicio->jid);
@@ -170,7 +170,8 @@ void* hilo_loader(){
     return NULL;
 }
 
-void* hilo_logger(){
+void* hilo_logger(void* arg){
+    (void)arg;
     while(1){
         t_servicio* servicio = desencolar_servicio(&cola_logger);
         log_info(loggerPLAN, "## (%u) - Inicia logger...", servicio->jid);

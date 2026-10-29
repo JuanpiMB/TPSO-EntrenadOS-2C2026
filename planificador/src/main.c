@@ -113,19 +113,23 @@ int main(int argc, char* argv[]){
     iniciar_planificador();
     log_info(loggerPLAN, "## Planificador iniciando...");
 
-    socket_placa = conectar_y_handshake(configPLAN->ip_placa, configPLAN->puerto_placa, "Placa");
-    if(socket_placa == -1){
+    placa->socket = conectar_y_handshake(configPLAN->ip_placa, configPLAN->puerto_placa, "Placa");
+    if(placa->socket == -1){
         log_error(loggerPLAN, "Error al conectarse al Placa");
         return 1;
     }
-    socket_storage = conectar_y_handshake(configPLAN->ip_storage, configPLAN->puerto_storage, "Storage");
-    if (socket_storage == -1) {
+    storage->socket = conectar_y_handshake(configPLAN->ip_storage, configPLAN->puerto_storage, "Storage");
+    if (storage->socket == -1) {
         log_error(loggerPLAN, "Error al conectarse al Storage");
         return 1;
     }
 
-    crear_job(argv[2]);
-
+    t_job* job = crear_job(argv[2]);
+    if (job == NULL){
+        log_error(loggerPLAN, "Error al crear el job");
+        return -1;
+    }
+    
     pthread_t hilo_largo, hilo_corto;
     pthread_create(&hilo_largo, NULL, hilo_largo_plazo, NULL);
     pthread_create(&hilo_corto, NULL, hilo_planificador_corto_plazo, NULL);

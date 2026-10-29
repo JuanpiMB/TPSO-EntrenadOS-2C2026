@@ -7,8 +7,9 @@ pthread_mutex_t mutex_estados = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_placa = PTHREAD_MUTEX_INITIALIZER;
 sem_t sem_planificador_listo, sem_new, sem_ready, sem_cores_libres, sem_multiprogramacion;
 t_cola_servicio cola_loader, cola_labeler, cola_logger;
-int socket_placa = -1;
-int socket_storage = -1;
+t_placa* placa;
+t_storage* storage;
+t_dictionary* diccionario_job;
 
 void iniciar_planificador(void) {
     for(int i = 0; i < 5; i++) colas[i] = list_create();

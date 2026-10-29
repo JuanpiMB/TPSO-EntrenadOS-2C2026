@@ -20,6 +20,7 @@ typedef enum {
     HANDSHAKE_OK            = 3,
     HANDSHAKE_ERROR         = 4,
     HANSHAKE_PLACA_CORE_INTERR = 5, // Core -> Planificador: id
+    HANDSHAKE_CORE_INTERRUPT = 6,
 
     // Planificador -> Core 
     PLAN_CORE_ENVIAR_JOB    = 100,  // Planificador -> Core: JID + contexto

@@ -1,7 +1,6 @@
 #ifndef SERVICIOS_H
 #define SERVICIOS_H
 
-#include <utils/utils.h>
 #include <utilsPlanificador/structuresPlanificador.h>
 #include <utilsPlanificador/job.h>
 #include <planificador.h>
@@ -17,8 +16,8 @@ void report(int tamano, int direccion_fisica);
 void ejecutar_loader(t_servicio* servicio);
 void ejecutar_labeler(t_servicio* servicio);
 void ejecutar_report(t_servicio* servicio);
-void* hilo_labeler();
-void* hilo_loader();
-void* hilo_logger();
+void* hilo_labeler(void* arg);
+void* hilo_loader(void* arg);
+void* hilo_logger(void* arg);
 
 #endif /*SERVICIOS_H*/

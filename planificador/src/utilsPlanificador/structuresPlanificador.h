@@ -3,7 +3,6 @@
 
 #include <stdint.h>
  
-#include <utils/utils.h>
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
@@ -13,6 +12,8 @@
 #include <stdbool.h>
 #include <commons/log.h>
 #include <commons/collections/list.h>
+#include <commons/collections/queue.h>
+#include <commons/string.h>
 
 // Estructuras de datos
 

@@ -110,17 +110,6 @@ static void atender_core(t_core* core){
                 procesar_init_job(core, args);
                 break;
             }
-            case CORE_PLAN_PAGE_FAULT:{
-                int job_id = *(int*)list_get(args, 0);
-                int nro_pagina = *(int*)list_get(args, 1);
-
-                t_job* job = buscar_job_por_id(job_id);
-                pthread_mutex_lock(&mutex_estados);
-                cambiar_estado_locked(job, BLOCK);
-                pthread_mutex_unlock(&mutex_estados);
-                placa_solicitar(PLAN_PLACA_CARGAR_PAGINA, job_id, nro_pagina);
-                break;
-            }
             case SYSCALL_ALLOC:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int tamanio = *(int*)list_get(args, 1);
@@ -133,9 +122,9 @@ static void atender_core(t_core* core){
                 break;
             }
             case SYSCALL_FREE:{
-                int job_id = *(int*)list_get(args, 0);
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int direccion = *(int*)list_get(args, 1);
-                placa_solicitar(PLAN_PLACA_LIBERAR_ESPACIO, job_id, direccion);
+                if (!placa_solicitar(PLAN_PLACA_LIBERAR_ESPACIO, job_id, NULL, direccion)) log_warning(loggerPLAN, "El job de id %u ha solicitado libterar memoria en la direccion %d pero placa no pudo liberarla", job_id, direccion);
                 break;
             }
             case SYSCALL_LOAD_BATCH:{
@@ -244,6 +233,8 @@ static void procesar_devolucion(t_core* core, t_list* args){
     registros.E3 = *(uint32_t*)list_get(args, 15);
 
     bool termino = false;
+    bool hubo_page_fault = false;
+    int nro_pagina = -1;
 
     pthread_mutex_lock(&mutex_estados);
     t_job* job = core->job_actual;
@@ -288,6 +279,14 @@ static void procesar_devolucion(t_core* core, t_list* args){
             core->cola_servicio_pendiente = NULL;
         }
     }
+    else if(motivo == MOTIVO_PAGE_FAULT){
+        nro_pagina = *(int*)list_get(args, 16);
+
+        log_info(loggerPLAN, "## (%u) - Page Fault", jid);
+        job->cant_page_faults++;
+        cambiar_estado_locked(job, JOB_BLOCK);
+        hubo_page_fault = true;
+    }
     else {
         log_error(loggerPLAN, "## (%u) - Motivo de devolucion desconocido", jid);
         cambiar_estado_locked(job, JOB_READY);
@@ -297,9 +296,33 @@ static void procesar_devolucion(t_core* core, t_list* args){
     marcar_core_libre(core);
     pthread_mutex_unlock(&mutex_estados);
 
+    if(hubo_page_fault){
+        if (placa_solicitar(PLAN_PLACA_CARGAR_PAGINA, jid, NULL, nro_pagina)){
+            pthread_mutex_lock(&mutex_estados);
+            cambiar_estado_locked(job, JOB_READY);
+            sem_post(&sem_ready);
+            pthread_mutex_unlock(&mutex_estados);
+        } else {
+            log_warning(loggerPLAN, "El job de id %u ha solicitado cargar la pagina %d pero placa no pudo cargarla. Finaliza el job", jid, nro_pagina);
+            pthread_mutex_lock(&mutex_estados);
+            cambiar_estado_locked(job, JOB_EXIT);
+            pthread_mutex_unlock(&mutex_estados);
+            termino = true;
+        }
+    }
+
     if(termino){
-        loguear_fin_job(job, "EXIT");
-       // placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, jid, NULL);
+        if(motivo == MOTIVO_EXIT_JOB) loguear_fin_job(job, "EXIT");
+        else if(motivo == MOTIVO_PAGE_FAULT) loguear_fin_job(job, "ERROR_PAGE_FAULT");
+        placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, jid, NULL, -1);
+        char* jid_str = string_itoa(job->jid);
+        pthread_mutex_lock(&mutex_estados);
+        list_remove_element(colas[JOB_EXIT], job);
+        dictionary_remove(diccionario_job, jid_str);
+        pthread_mutex_unlock(&mutex_estados);
+        free(job->path);
+        free(job);
+        free(jid_str);
         sem_post(&sem_multiprogramacion);
     }
 }
@@ -308,7 +331,7 @@ static void procesar_init_job(t_core* core, t_list* args){
     uint32_t jid = *(uint32_t*)list_get(args, 0);
     char* path = (char*)list_get(args, 1);
 
-    log_info(loggerPLAN, "## (%u) - Solicito syscall: INIT_JOB", jid);
+    log_info(loggerPLAN, "## (%u) - Solicitó syscall: INIT_JOB", jid);
 
     pthread_mutex_lock(&mutex_estados);
     if(core->job_actual != NULL){
@@ -316,7 +339,8 @@ static void procesar_init_job(t_core* core, t_list* args){
     }
     pthread_mutex_unlock(&mutex_estados);
 
-    crear_job(path);
+    t_job* job = crear_job(path);
+    if (job == NULL) log_error(loggerPLAN, "El Job %u no pudo crear un nuevo Job desde %s", jid, path);
     enviar_op(core->socket, RESPUESTA_OK); // ES LO QUE NECESITA EL CORE PARA CONTINUAR SU EJECUCION.
 }
 
