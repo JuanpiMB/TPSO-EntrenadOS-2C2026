@@ -24,6 +24,7 @@ typedef struct {
     t_entrada_pagina* tabla_paginas;
     char* path_pseudocodigo;
     pthread_mutex_t mutex_tabla;
+    t_list* instrucciones;
 } t_job;
 
 // Gestión de Jobs
@@ -32,6 +33,9 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo);
 t_job* buscar_job(uint32_t jid);
 t_job* buscar_job_sin_lock(uint32_t jid);
 void finalizar_job(uint32_t jid);
+
+char* obtener_instruccion(uint32_t jid, uint32_t pc);
+static t_list* cargar_instrucciones(const char* nombre_archivo);
 
 // Paginación
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio);

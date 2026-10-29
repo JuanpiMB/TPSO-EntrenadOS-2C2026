@@ -51,8 +51,9 @@ typedef enum {
     PLACA_PLAN_RESPUESTA_DATOS  = 308,  // Ej: DL donde empieza el espacio asignado
     PLACA_PLAN_SIN_ESPACIO      = 309,  // Placa -> Planificador: no hay espacio en Offload
     PLAN_PLACA_LIBERAR_ESPACIO  = 310,  // Placa -> Planificador: JID + Direccion
- 
-    // Core <-> Placa 
+    PLACA_PLAN_ERROR            = 311,   // Placa -> Planificador: error
+
+    // Core <-> Placa S
     CORE_PLACA_FETCH            = 400,  // Core -> Placa: JID + PC
     PLACA_CORE_INSTRUCCION      = 401,  // Placa -> Core: string instrucción
     CORE_PLACA_OBTENER_MARCO    = 402,  // Core -> Placa: JID + nro_pagina
@@ -63,6 +64,7 @@ typedef enum {
     CORE_PLACA_ESCRIBIR         = 407,  // Core -> Placa: JID + dir_fisica + datos
     PLACA_CORE_ESCRITURA_OK     = 408,
     CORE_PLACA_DESLOCK_PAGINAS  = 409,  // Core -> Placa: JID
+    PLACA_CORE_ERROR            = 410,  // Placa -> Core: error al ejecutar
  
     // Planificador <-> Storage 
     PLAN_STOR_GUARDAR_CHECKPOINT    = 500,  // Planificador -> Storage: nombre + datos
