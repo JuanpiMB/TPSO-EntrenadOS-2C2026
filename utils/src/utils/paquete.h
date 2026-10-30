@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <commons/collections/list.h>
+#include <stdint.h>
  
 // Aca les dejo los codigos de operacion para manejarnos bien entre los paquetes con los que se manejan entre cada modulo, seguramente mas adelante vayamos agregando
 // por ahora puse los principales q fui viendo
@@ -19,6 +20,7 @@ typedef enum {
     HANDSHAKE_OK            = 3,
     HANDSHAKE_ERROR         = 4,
     HANSHAKE_PLACA_CORE_INTERR = 5, // Core -> Planificador: id
+    HANDSHAKE_CORE_INTERRUPT = 6,
 
     // Planificador -> Core 
     PLAN_CORE_ENVIAR_JOB    = 100,  // Planificador -> Core: JID + contexto
@@ -26,7 +28,8 @@ typedef enum {
     PLAN_CORE_INTERRUPCION  = 102,  // Planificador -> Core: interrumpir quantum
     PLAN_EJECUTAR_JOB = 103, // Planificador -> Core: JID + registros
     RESPUESTA_OK = 104, // respuesta generica para indicar que todo salio bien, sin datos extra
-    
+    RETORNO_DIRECCION = 105, //respuesta de la memoria asignada con alloc
+    RESPUESTA_ERROR = 106, //respuesta generica de error
  
     // Syscalls Core -> Planificador
     SYSCALL_INIT_JOB            = 200,
@@ -90,12 +93,12 @@ typedef enum {
 } op_code;
  
 // estos son los structs base 
-typedef struct {
+typedef struct Buffer {
     int   size;
     void* stream;
 } t_buffer;
  
-typedef struct {
+typedef struct Paquete {
     op_code   codigo_operacion;
     t_buffer* buffer;
 } t_paquete;
@@ -109,6 +112,7 @@ void*      serializar_paquete(t_paquete* paquete, int bytes);
 t_list*    recibir_paquete(int socket_cliente);
 void*      recibir_buffer(int* size, int socket_cliente);
 void       crear_buffer(t_paquete* paquete);
-int        recibir_operacion(int socket_cliente);
+int        recibir_operacion(int socket_client);
+void       enviar_op(int socket, op_code op);
  
 #endif /* PAQUETE_H_ */

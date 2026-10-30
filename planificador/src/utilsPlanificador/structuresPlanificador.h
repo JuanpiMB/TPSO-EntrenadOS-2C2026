@@ -3,7 +3,6 @@
 
 #include <stdint.h>
  
-//#include <utils/utils.h>
 #include <utils/conexiones.h>
 #include <utils/paquete.h>
 #include <utilsPlanificador/configPlanificador.h>
@@ -13,7 +12,8 @@
 #include <stdbool.h>
 #include <commons/log.h>
 #include <commons/collections/list.h>
-#include <utils/registros.h>
+#include <commons/collections/queue.h>
+#include <commons/string.h>
 
 // Estructuras de datos
 
@@ -29,6 +29,23 @@
  * retardo_acceso_bloque: Retardo para acceso a bloques.
  * log_level: Nivel de logueo.
  */
+
+typedef struct {
+    uint32_t PC;
+    uint32_t P0;
+    uint32_t P1;
+    uint32_t P2;
+    uint32_t P3;
+    uint32_t P4;
+    uint32_t P5;
+    uint32_t AX;
+    uint32_t BX;
+    uint32_t CX;
+    uint32_t DX;
+    uint32_t E1;
+    uint32_t E2;
+    uint32_t E3;
+} t_registros;
 
 typedef struct CONFIGURACION{
     char* puerto_escucha;
@@ -86,6 +103,24 @@ typedef struct Job {
     uint32_t max_memoria_dinamica;
 } t_job;
 
+typedef struct Tramo {
+    uint32_t direccion_fisica;
+    uint32_t tamano;
+} t_tramo;
+
+typedef struct Servicio {
+    char* nombre_archivo;//solo para loader; labeler y logger NULL
+    uint32_t jid;
+    uint32_t tamano_total;
+    t_list* tramos;
+} t_servicio;
+
+typedef struct colaServicio {
+    t_queue* cola;
+    sem_t sem_servicio;
+    pthread_mutex_t mutex_servicio;
+} t_cola_servicio;
+
 typedef struct Core {
     int socket; // aca recibe las devoluciones y syscalls
     int identificador;
@@ -93,31 +128,36 @@ typedef struct Core {
     bool ocupado;
     t_job* job_actual;  // es NULL si esta libre
     bool ejecutando_activamente;  //true solo mientras hay ciclo de instrucciones corriendo de verdad
-
+    t_servicio* servicio_pendiente; //servicio a encolar una vez que se recibe del core los registros
+    t_cola_servicio* cola_servicio_pendiente; //la cola donde ira el servicio pendiente 
 } t_core;
 
-
+typedef struct Quantum {
+    t_core* core;
+    t_job* job;
+    uint32_t despacho;
+} t_quantum;
 
 // Variables globales
-extern t_log* loggerStorage; // Logger del proceso storage.
-extern t_configuracion* configuracionStorage; // Configuracion del proceso storage.
-extern t_log* logger_debug; // Logger para debug.}
+extern t_log* logger_debug; // Logger para debug.
 extern t_dictionary* diccionario_job;
 extern t_list* lista_cores; // Lista de CPUs conectadas al planificador.
 extern t_storage* storage; // Estructura para la conexión con storage.
-extern int proximo_jid; // Variable para asignar el próximo PID disponible.
+extern t_placa* placa; // Estructura para la conexión con placa.
+extern int proximo_jid; // Variable para asignar el próximo JID disponible.
 extern t_list* colas[5]; //Lista de colas
-extern int socket_placa; // Socket de conexión con la placa
-extern int socket_storage; // Socket de conexión con el storage
-
+extern t_cola_servicio cola_loader; //Cola del servicio loader
+extern t_cola_servicio cola_labeler; //Cola del servicio labeler
+extern t_cola_servicio cola_logger; //Cola del servicio logger
 
 //semaforos
 extern sem_t sem_planificador_listo; //semaforo para indicar que el planificador corto plazo leyo el algoritmo de planificacion y esta listo
 extern sem_t sem_cores_libres; // Semáforo para indicar la cantidad de cores libres
 extern sem_t sem_ready; // Semáforo para indicar la cantidad de procesos en READY
 extern sem_t sem_new; // Semáforo para indicar la cantidad de procesos en NEW
-extern sem_t sem_multiprogramacion;//semaforo que indica que se cargo el grado de multiprogramacion
+extern sem_t sem_multiprogramacion;//semaforo que indica los lugares libres para que un job pase de NEW a READY
 extern pthread_mutex_t mutex_estados; // Mutex para proteger el acceso a la lista de estados
 extern pthread_mutex_t mutex_placa; // Mutex para proteger la comunicacion con Placa
+extern pthread_mutex_t mutex_jid; // Mutex para proteger el proximo job id
 
 #endif /* STRUCTURESPLANIFICADOR_H_ */

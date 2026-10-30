@@ -1,19 +1,42 @@
 #include "cortoPlazo.h"
 
 // Ejecuta cuando el quantum expira
-static void quantum_expirado(t_core* core);
+static void quantum_expirado(t_core* core){
+    log_info(loggerPLAN, "HACER");
 
+}
 
 // Hilo del temporizador: duerme el quantum y luego ejecuta la expiración si sigue activo - desaloja de cpu
-static void* timer_quantum_thread(void* arg);
+static void* timer_quantum_thread(void* arg){
+    t_quantum* q = arg; // es como si fuese un void* pero para pthreads
+    int ms = configPLAN->rr_quantum;
+
+    struct timespec ts = {
+        .tv_sec = ms/1000,
+        .tv_nsec = (ms%1000) * 1000000L
+    };
+
+    nanosleep(&ts, NULL);
+    pthread_mutex_lock(&mutex_estados);
+    if(q->job->estado == JOB_EXEC && q->job->nro_despacho == q->despacho){
+        enviar_interrupcion(q->core->socket_interrupt, q->job->jid, PLAN_CORE_INTERRUPCION);
+    }
+    pthread_mutex_unlock(&mutex_estados);
+    free(q);
+    return NULL;
+}
 
 //se llama al enviar un proceso a esa CPU
-static void iniciar_timer_quantum(t_core* core, int quantum_ms);
+static void iniciar_timer_quantum(t_core* core, int quantum_ms){
+    log_info(loggerPLAN, "HACER");
+
+}
 
 //cuando el proceso termina antes del quantum - no se elimina el quantum sino que desactiva la alert al cumplirse el quantum
-void cancelar_timer_quantum(t_core* core);
+void cancelar_timer_quantum(t_core* core){
+    log_info(loggerPLAN, "HACER");
 
-void* hilo_planificador_corto_plazo(void* args);
+}
 
 int identificar_algoritmo_planificacion(char* algoritmo_planificacion){
     if (strcmp(algoritmo_planificacion, "FIFO") == 0) return ALG_FIFO;
@@ -22,10 +45,6 @@ int identificar_algoritmo_planificacion(char* algoritmo_planificacion){
     else return -1;
 }
 
-pthread_t iniciar_hilo_planificador_corto_plazo();
-
-t_core* obtener_core_por_id(int id);
-
 void enviar_interrupcion(int socket_cpu, int jid, int motivo){
     t_paquete* paquete = crear_paquete(motivo);
     agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
@@ -33,9 +52,14 @@ void enviar_interrupcion(int socket_cpu, int jid, int motivo){
     eliminar_paquete(paquete);
 }
 
-t_core* obtener_core_libre();
-
-int cantidad_colas (t_list* algoritmos_colas);
+// ANTES DE ESTA FUNCION HAY QUE TOMAR SI O SI EL MUTEX DE ESTADO
+static t_core* obtener_core_libre(){
+    for(int i = 0; i < list_size(lista_cores); i++){
+        t_core* c = list_get(lista_cores, i);
+        if(c->ocupado == false) return c;
+    }
+    return NULL;
+}
 
 void encolar_en_ready(t_job* job){
     pthread_mutex_lock(&mutex_estados);
@@ -103,40 +127,6 @@ t_job* elegir_proximo_hrrn(void){
     return elegido;
 }
 
-t_core* buscar_core_menor_prioridad();
-
-
-//-----------------------------otra forma de implementar-------------------------------------------
-
-// ANTES DE ESTA FUNCION HAY QUE TOMAR SI O SI EL MUTEX DE ESTADO
-static t_core* obtener_core_libre(){
-    for(int i = 0; i < list_size(lista_cores); i++){
-        t_core* c = list_get(lista_cores, i);
-        if(c->ocupado == false) return c;
-    }
-    return NULL;
-}
-
-static void* timer_quantum_thread(void* arg){
-    t_quantum* q = arg; // es como si fuese un void* pero para pthreads
-    int ms = configPLAN->rr_quantum;
-
-    struct timespec ts = {
-        .tv_sec = ms/1000,
-        .tv_nsec = (ms%1000) * 1000000L
-    };
-
-    nanosleep(&ts, NULL);
-    pthread_mutex_lock(&mutex_estados);
-    if(q->job->estado == JOB_EXEC && q->job->nro_despacho == q->despacho){
-        enviar_interrupcion(q->core->socket_interrupt, q->job->jid, PLAN_CORE_INTERRUPCION);
-    }
-    pthread_mutex_unlock(&mutex_estados);
-    free(q);
-    return NULL;
-}
-
-
 void* hilo_planificador_corto_plazo(void* args){
     int algoritmo = identificar_algoritmo_planificacion(configPLAN->algoritmo_planificacion);
 
@@ -160,7 +150,7 @@ void* hilo_planificador_corto_plazo(void* args){
 
         core->ocupado = true;
         core->job_actual = job;
-        cambiar_estado_lock(job, JOB_EXEC);
+        cambiar_estado_locked(job, JOB_EXEC);
 
         // me guardo los datos de ese job que entro a ejecutar para mandarlo a core
         uint32_t jid = job->jid;
