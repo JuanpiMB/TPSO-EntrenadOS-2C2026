@@ -59,15 +59,63 @@ void liberar_marco(uint32_t nro_marco) {
     pthread_mutex_unlock(&mutex_marcos);
 }
 
-void leer_memoria(void* destino, uint32_t direccion_fisica, uint32_t tamanio) {
-    uint8_t* base = (uint8_t*)memoria_usuario;
-    memcpy(destino, base + direccion_fisica, tamanio);
+// Busca la entrada del Job que está residente en ese marco.
+// Llamar con job->mutex_tabla tomado.
+static t_entrada_pagina* entrada_por_marco(t_job* job, uint32_t marco) {
+    for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
+        t_entrada_pagina* e = &job->tabla_paginas[i];
+        if (e->presente && e->numero_marco == (int32_t) marco) return e;
+    }
+    return NULL;
 }
 
-void escribir_memoria(void* origen, uint32_t direccion_fisica, uint32_t tamanio) {
-    uint8_t* base = (uint8_t*)memoria_usuario;
-    memcpy(base + direccion_fisica, origen, tamanio);
+static bool acceso_memoria(uint32_t jid, uint32_t dir, uint32_t tam, void* buf, bool escritura) {
+    if (tam == 0 || (uint64_t)dir + tam > tam_memoria) return false;
+    t_job* job = buscar_job(jid);
+    if (!job) return false;
+    uint32_t ini = dir / tam_pagina, fin = (dir + tam - 1) / tam_pagina;
+
+    pthread_mutex_lock(&job->mutex_tabla);
+    for (uint32_t m = ini; m <= fin; m++) {
+        t_entrada_pagina* e = entrada_por_marco(job, m);
+        if (!e) { pthread_mutex_unlock(&job->mutex_tabla); return false; }
+        e->uso = true;
+        e->ultimo_uso = proximo_acceso();
+        if (escritura) e->modificado = true;
+    }
+    if (escritura) escribir_memoria(buf, dir, tam); else leer_memoria(buf, dir, tam);
+    pthread_mutex_unlock(&job->mutex_tabla);
+
+    log_info(loggerPLACA, "## JID: %u - %s - Dir. Física: %u - Tamaño: %u",
+             jid, escritura ? "Escritura" : "Lectura", dir, tam);
+    return true;
 }
+
+bool leer_datos(uint32_t jid, uint32_t dir, uint32_t tam, void* destino){
+    return acceso_memoria(jid, dir, tam, destino, false);
+}
+
+bool escribir_datos(uint32_t jid, uint32_t dir, uint32_t tam, void* origen){ 
+    return acceso_memoria(jid, dir, tam, (void*)origen, true); 
+}
+
+
+bool leer_memoria(void* dst, uint32_t dir, uint32_t tam){
+    if ((uint64_t)dir + tam > tam_memoria){
+        return false;
+    }
+    memcpy(dst, (char*)memoria_usuario + dir, tam);
+    return true;
+}
+
+bool escribir_memoria(void* origen, uint32_t dir, uint32_t tam){
+    if ((uint64_t)dir + tam > tam_memoria){
+        return false;
+    }
+    memcpy(origen, tam, (char*)memoria_usuario + dir);
+    return true;
+}
+
 
 uint32_t cantidad_marcos_libres(void) {
     uint32_t libres = 0;
@@ -85,37 +133,5 @@ uint32_t cantidad_marcos_totales(void) {
     return cant_marcos;
 }
 
-int ejecutar_reemplazo(void) {
-    t_job* job_victima = NULL;
-    t_entrada_pagina* victima = elegir_victima(&job_victima);
 
-    if (victima == NULL || job_victima == NULL) {
-        return -1;
-    }
 
-    int marco = victima->numero_marco;
-
-    if (victima->modificado) {
-        void* contenido = malloc(tam_pagina);
-        leer_memoria(contenido, (uint32_t)marco * tam_pagina, tam_pagina);
-        offload_escribir_pagina(job_victima->jid, victima->numero_pagina, contenido);
-        free(contenido);
-
-        log_info(loggerPLACA, "## JID: %d - Bajada al Offload - Página: %d",
-                 job_victima->jid, victima->numero_pagina);
-    }
-
-    log_info(loggerPLACA, "## Reemplazo - Marco: %d - JID Víctima: %d - Página Víctima: %d",
-             marco, job_victima->jid, victima->numero_pagina);
-
-    victima->presente     = false;
-    victima->numero_marco = -1;
-
-    return marco;
-}
-
-t_entrada_pagina* elegir_victima(t_job** out_job) {
-    // TODO: Implementar algoritmo de reemplazo (LRU / Clock-M)
-    // Asignar a *out_job el puntero al job dueño de la página seleccionada
-    return NULL;
-}
