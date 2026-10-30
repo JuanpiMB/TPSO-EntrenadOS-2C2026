@@ -12,6 +12,7 @@
 #include "utilsPlaca/configPlaca.h"
 
 static t_list* jobs = NULL;
+static uint32_t puntero_clock = 0;
 static pthread_mutex_t mutex_jobs = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t contador_accesos = 0;
 static pthread_mutex_t mutex_contador = PTHREAD_MUTEX_INITIALIZER;
@@ -77,6 +78,7 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
     job->cantidad_paginas = 0;
     job->tabla_paginas = NULL;
     job->instrucciones = instrucciones;
+    job->asignaciones = list_create();
     pthread_mutex_init(&job->mutex_tabla, NULL);
     list_add(jobs, job);
     pthread_mutex_unlock(&mutex_jobs);
@@ -194,26 +196,35 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
 bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {
     t_job* job = buscar_job(jid);
     if (job == NULL) return false;
+    uint32_t pag_ini = direccion_logica / configPLACA->tam_pagina;
 
     pthread_mutex_lock(&job->mutex_tabla);
+    t_asignacion* a = NULL;
+    //uint32_t tamanio = job->cantidad_paginas * configPLACA->tam_pagina;
 
-    uint32_t tamanio = job->cantidad_paginas * configPLACA->tam_pagina;
+    for (uint32_t i = 0; i < list_size(job->asignaciones); i++) {
+        t_asignacion* x = list_get(job->asignaciones, i);
+        if (x->pag_inicio == pag_ini) { a = x; break; }
+    }
 
-    for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
-        t_entrada_pagina* entrada = &job->tabla_paginas[i];
-        if (entrada->presente && entrada->numero_marco >= 0) {
-            liberar_marco((uint32_t)entrada->numero_marco);        
-            offload_liberar_pagina(jid, i);    
-        }
+    if (!a) { 
+        pthread_mutex_unlock(&job->mutex_tabla); return false; 
+    }
+
+    for (uint32_t i = a->pag_inicio; i < a->pag_inicio + a->cant_paginas; i++) {
+        t_entrada_pagina* e = &job->tabla_paginas[i];
+        if (e->presente) liberar_marco(e->numero_marco);
+        e->presente = false; e->numero_marco = -1;
+        e->lockeada = false; e->asignada = false;
         offload_liberar_pagina(jid, i);
     }
-    free(job->tabla_paginas);
-    job->tabla_paginas = NULL;
-    job->cantidad_paginas = 0;
+    uint32_t tam = a->tamanio;
+    list_remove_element(job->asignaciones, a);
+    free(a);
 
     pthread_mutex_unlock(&job->mutex_tabla);
 
-    log_info(loggerPLACA, "## JID: %u - Liberación - Dirección Lógica: %u - Tamaño: %u", jid, direccion_logica, tamanio);
+    log_info(loggerPLACA, "## JID: %u - Liberación - Dirección Lógica: %u - Tamaño: %u", jid, direccion_logica, tam);
 
     return true;
 }

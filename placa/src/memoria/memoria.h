@@ -11,7 +11,7 @@ typedef struct {
     uint32_t pagina;
 } t_duenio_marco;
 
-static uint32_t puntero_clock = 0;
+
 
 // Inicialización y limpieza
 void inicializar_memoria(uint32_t tam_memoria, uint32_t tam_pagina);

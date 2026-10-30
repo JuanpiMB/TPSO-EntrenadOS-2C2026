@@ -14,6 +14,7 @@ typedef struct {
     bool     presente;
     bool     uso;
     bool     modificado;
+    bool     asignada;
     bool     lockeada;
     uint64_t ultimo_uso;     //LRU
 } t_entrada_pagina;
@@ -25,7 +26,14 @@ typedef struct {
     char* path_pseudocodigo;
     pthread_mutex_t mutex_tabla;
     t_list* instrucciones;
+    t_list* asignaciones; 
 } t_job;
+
+typedef struct {
+    uint32_t pag_inicio;
+    uint32_t cant_paginas;
+    uint32_t tamanio;
+}t_asignacion;
 
 // Gestión de Jobs
 void inicializar_jobs(void);
@@ -34,6 +42,7 @@ t_job* buscar_job(uint32_t jid);
 t_job* buscar_job_sin_lock(uint32_t jid);
 void finalizar_job(uint32_t jid);
 
+//instrucciones
 char* obtener_instruccion(uint32_t jid, uint32_t pc);
 static t_list* cargar_instrucciones(const char* nombre_archivo);
 
