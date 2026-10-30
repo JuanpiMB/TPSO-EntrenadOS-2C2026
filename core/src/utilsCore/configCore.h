@@ -12,6 +12,7 @@ typedef struct {
     char* puerto_planificador;
     char* ip_placa;
     char* puerto_placa;
+int tam_pagina; 
 } t_config_core;
  
 extern t_config_core* configCORE;
