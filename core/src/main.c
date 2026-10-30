@@ -16,32 +16,28 @@ int main(int argc, char* argv[]) {
     enviar_paquete(hsPlaca, socketPlaca);
     eliminar_paquete(hsPlaca);
  
-    int respPlaca = recibir_operacion(socketPlaca);
-    if (respPlaca == HANDSHAKE_OK) {
-        log_info(loggerCORE, "## Conectado a Placa exitosamente");
-    } else {
+    if (recibir_operacion(socketPlaca) == HANDSHAKE_OK)
+     log_info(loggerCORE, "## Conectado a Placa exitosamente");
+      else {
         log_error(loggerCORE, "Error al conectarse a la Placa");
         return 1;
     }
  
     // 3. Conectarse al Planificador
-    int socketPlan = crearConexionCliente(configCORE->ip_planificador,
-                                          configCORE->puerto_planificador);
+    int socketPlan = crearConexionCliente(configCORE->ip_planificador, configCORE->puerto_planificador);
     t_paquete* hsPlan = crear_paquete(HANDSHAKE_CORE);
     enviar_paquete(hsPlan, socketPlan);
     eliminar_paquete(hsPlan);
  
-    int respPlan = recibir_operacion(socketPlan);
-    if (respPlan == HANDSHAKE_OK) {
-        log_info(loggerCORE, "## Conectado a Planificador exitosamente");
-    } else {
-        log_error(loggerCORE, "Error al conectarse al Planificador");
+    if (recibir_operacion(socketPlan) == HANDSHAKE_OK)
+     log_info(loggerCORE, "## Conectado a Planificador exitosamente");
+    else {
+    log_error(loggerCORE, "Error al conectarse al Planificador");
         return 1;
     }
  
-    // Por ahora queda esperando la lógica posta la hacemos en el checkpoint 2
-    log_info(loggerCORE, "## Core %s listo y esperando trabajo", argv[2]);
-    pause();
+    // 4. loop principal espera jobs y los ejecuta
+    iniciar_ejecucion(socketPlan, socketPlaca, loggerCORE);
  
     liberar_config();
     return 0;

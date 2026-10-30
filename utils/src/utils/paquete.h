@@ -18,11 +18,15 @@ typedef enum {
     HANDSHAKE_PLANIFICADOR  = 2,
     HANDSHAKE_OK            = 3,
     HANDSHAKE_ERROR         = 4,
- 
+    HANSHAKE_PLACA_CORE_INTERR = 5, // Core -> Planificador: id
+
     // Planificador -> Core 
     PLAN_CORE_ENVIAR_JOB    = 100,  // Planificador -> Core: JID + contexto
     CORE_PLAN_DEVOLVER_JOB  = 101,  // Core -> Planificador: JID + contexto + motivo
     PLAN_CORE_INTERRUPCION  = 102,  // Planificador -> Core: interrumpir quantum
+    PLAN_EJECUTAR_JOB = 103, // Planificador -> Core: JID + registros
+    RESPUESTA_OK = 104, // respuesta generica para indicar que todo salio bien, sin datos extra
+    
  
     // Syscalls Core -> Planificador
     SYSCALL_INIT_JOB            = 200,
