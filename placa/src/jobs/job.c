@@ -170,7 +170,9 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
     
     t_entrada_pagina* nueva_tabla = realloc(job->tabla_paginas, sizeof(t_entrada_pagina) * total_paginas);
     if (nueva_tabla == NULL) {
-        
+        for (uint32_t i = 0; i < cant_paginas_nuevas; i++) {
+            offload_liberar_pagina(jid, pagina_inicio + i);
+        }
         pthread_mutex_unlock(&job->mutex_tabla);
         return -1;
     }

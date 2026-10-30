@@ -69,80 +69,50 @@ static t_entrada_pagina* entrada_por_marco(t_job* job, uint32_t marco) {
     return NULL;
 }
 
-static bool validar_espacio(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio, void* buffer, bool escritura) {
-    if (tamanio == 0) return false;
-
+static bool acceso_memoria(uint32_t jid, uint32_t dir, uint32_t tam, void* buf, bool escritura) {
+    if (tam == 0 || (uint64_t)dir + tam > tam_memoria) return false;
     t_job* job = buscar_job(jid);
-    if (job == NULL) return false;
-
-    uint32_t tp = configPLACA->tam_pagina;
-    uint32_t marco_ini = dir_fisica / tp;
-    uint32_t marco_fin = (dir_fisica + tamanio - 1) / tp;
+    if (!job) return false;
+    uint32_t ini = dir / tam_pagina, fin = (dir + tam - 1) / tam_pagina;
 
     pthread_mutex_lock(&job->mutex_tabla);
-
-    // 1. Todo el rango tiene que caer en páginas residentes de ESTE Job
-    for (uint32_t marco = marco_ini; marco <= marco_fin; marco++) {
-        if (entrada_por_marco(job, marco) == NULL) {
-            pthread_mutex_unlock(&job->mutex_tabla);
-            return false;
-        }
-    }
-
-    // 2. Actualizar bits y acceder a memoria
-    for (uint32_t marco = marco_ini; marco <= marco_fin; marco++) {
-        t_entrada_pagina* e = entrada_por_marco(job, marco);
+    for (uint32_t m = ini; m <= fin; m++) {
+        t_entrada_pagina* e = entrada_por_marco(job, m);
+        if (!e) { pthread_mutex_unlock(&job->mutex_tabla); return false; }
         e->uso = true;
         e->ultimo_uso = proximo_acceso();
         if (escritura) e->modificado = true;
     }
-
-    if (escritura){
-        escribir_memoria(buffer, dir_fisica, tamanio);
-    }
-    
-    else{
-        leer_memoria(buffer, dir_fisica, tamanio);
-    }   
-
+    if (escritura) escribir_memoria(buf, dir, tam); else leer_memoria(buf, dir, tam);
     pthread_mutex_unlock(&job->mutex_tabla);
 
-    usleep(configPLACA->retardo_memoria * 1000);   // fuera del mutex
-
     log_info(loggerPLACA, "## JID: %u - %s - Dir. Física: %u - Tamaño: %u",
-             jid, escritura ? "Escritura" : "Lectura", dir_fisica, tamanio);
+             jid, escritura ? "Escritura" : "Lectura", dir, tam);
     return true;
 }
 
-bool leer_datos(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio, void* destino) {
-    if (!(validar_espacio(jid, dir_fisica, tamanio, destino, false))){
-        return false;
-    }
-    if (!(leer_memoria(destino, dir_fisica, tamanio))){
-        return false;
-    }
-    log_info(loggerPLACA, "## JID: %u - %s - Dir. Física: %u - Tamaño: %u",
-             jid, "Lectura", dir_fisica, tamanio);
-    return true;
-
+bool leer_datos(uint32_t jid, uint32_t dir, uint32_t tam, void* destino){
+    return acceso_memoria(jid, dir, tam, destino, false);
 }
 
-bool escribir_datos(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio, void* origen) {
-    if (!(validar_espacio(jid, dir_fisica, tamanio, origen, false))){
+bool escribir_datos(uint32_t jid, uint32_t dir, uint32_t tam, void* origen){ 
+    return acceso_memoria(jid, dir, tam, (void*)origen, true); 
+}
+
+
+bool leer_memoria(void* dst, uint32_t dir, uint32_t tam){
+    if ((uint64_t)dir + tam > tam_memoria){
         return false;
     }
-    if (!(escribir_memoria(origen, dir_fisica, tamanio))){
-        return false;
-    }
-    log_info(loggerPLACA, "## JID: %u - %s - Dir. Física: %u - Tamaño: %u",
-             jid, "Escritura", dir_fisica, tamanio);
+    memcpy(dst, (char*)memoria_usuario + dir, tam);
     return true;
 }
 
-bool leer_memoria(void* destino, uint32_t direccion_fisica, uint32_t tamanio){
-    return true;
-}
-bool escribir_memoria(void* origen, uint32_t direccion_fisica, uint32_t tamanio){
+bool escribir_memoria(void* origen, uint32_t dir, uint32_t tam){
+    if ((uint64_t)dir + tam > tam_memoria){
+        return false;
+    }
+    memcpy(origen, tam, (char*)memoria_usuario + dir);
     return true;
 }
 
@@ -162,5 +132,6 @@ uint32_t cantidad_marcos_libres(void) {
 uint32_t cantidad_marcos_totales(void) {
     return cant_marcos;
 }
+
 
 

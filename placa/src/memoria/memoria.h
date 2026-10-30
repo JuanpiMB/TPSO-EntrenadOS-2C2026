@@ -22,9 +22,11 @@ int obtener_marco_libre(void);
 void liberar_marco(uint32_t nro_marco);
 
 // Lectura y escritura en memoria física
-static bool validar_espacio(uint32_t jid, uint32_t dir_fisica, uint32_t tamanio, void* buffer, bool escritura);
-bool leer_memoria(void* destino, uint32_t direccion_fisica, uint32_t tamanio);
-bool escribir_memoria(void* origen, uint32_t direccion_fisica, uint32_t tamanio);
+static bool acceso_memoria(uint32_t jid, uint32_t dir, uint32_t tam, void* buf, bool escritura);
+bool leer_datos(uint32_t jid, uint32_t dir, uint32_t tam, void* destino);
+bool escribir_datos(uint32_t jid, uint32_t dir, uint32_t tam, void* origen);
+bool leer_memoria(void* dst, uint32_t dir, uint32_t tam);
+bool escribir_memoria(void* origen, uint32_t dir, uint32_t tam);
 
 
 uint32_t cantidad_marcos_libres(void);
