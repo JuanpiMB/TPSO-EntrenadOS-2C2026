@@ -1,5 +1,6 @@
 #include "ciclo.h"
 #include "instrucciones.h"
+#include "mmu.h"
 #include <utils/paquete.h>
 #include <commons/string.h>
 #include <stdlib.h>
