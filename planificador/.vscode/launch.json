@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": [],
+      "args": ["planificador.config", "prueba_simple"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],

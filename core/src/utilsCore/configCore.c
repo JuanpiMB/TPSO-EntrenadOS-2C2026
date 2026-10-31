@@ -13,6 +13,7 @@ void iniciar_config(char* path_config, char* id) {
     configCORE->puerto_planificador = strdup(config_get_string_value(config, "PUERTO_PLANIFICADOR"));
     configCORE->ip_placa  = strdup(config_get_string_value(config, "IP_PLACA"));
     configCORE->puerto_placa  = strdup(config_get_string_value(config, "PUERTO_PLACA"));
+    configCORE->tam_pagina = config_get_int_value(config, "TAM_PAGINA");
  
     config_destroy(config);
  

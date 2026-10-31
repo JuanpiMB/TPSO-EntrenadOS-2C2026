@@ -1,7 +1,11 @@
 #ifndef CORE_HANDLER_H
 #define CORE_HANDLER_H
 
-void* atender_cliente(void* arg);
+#include <utilsPlanificador/structuresPlanificador.h>
+#include <utilsPlanificador/job.h>
+#include <planificador.h>
+#include <servicios.h>
 
+void* atender_cliente(void* arg);
 
 #endif /*CORE_HANDLER_H*/

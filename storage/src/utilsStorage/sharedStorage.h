@@ -8,5 +8,9 @@
 #include <string.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <fcntl.h>      
+#include <unistd.h>     
+#include <sys/mman.h>   
+      
 
 #endif /* SHAREDSTORAGE_H_ */
