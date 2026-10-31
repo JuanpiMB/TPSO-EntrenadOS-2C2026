@@ -1,4 +1,7 @@
 #include "main.h"
+#include "planificador.h"
+#include "utilsPlanificador/job.h"
+#include "core_handler.h"
  
 /*void* atender_cliente(void* arg){
     int socket_cliente = *((int*)arg);
@@ -25,6 +28,7 @@
  
     return NULL;
 }
+
  
 int main(int argc, char* argv[]) {
     if (argc < 3) {
@@ -36,6 +40,7 @@ int main(int argc, char* argv[]) {
     iniciar_config(argv[1]);
     log_info(loggerPLAN, "## Planificador iniciando...");
     log_info(loggerPLAN, "## Job inicial: %s", argv[2]);
+    char* path = argv[2];
  
     // 2. Conectarse a la Placa
     int socketPlaca = crearConexionCliente(configPLAN->ip_placa, configPLAN->puerto_placa);
@@ -44,8 +49,13 @@ int main(int argc, char* argv[]) {
     eliminar_paquete(hsPlaca);
  
     int respPlaca = recibir_operacion(socketPlaca);
+    t_list*valores = recibir_paquete(socketPlaca);
+    free(valores);
     if (respPlaca == HANDSHAKE_OK) {
         log_info(loggerPLAN, "## Módulo: Placa");
+        enviar_crear_job(socketPlaca,1,path);
+        
+
     } else {
         log_error(loggerPLAN, "Error al conectarse a la Placa");
         return 1;
@@ -58,6 +68,8 @@ int main(int argc, char* argv[]) {
     eliminar_paquete(hsStorage);
  
     int respStorage = recibir_operacion(socketStorage);
+    valores = recibir_paquete(socketStorage);
+    free(valores);
     if (respStorage == HANDSHAKE_OK) {
         log_info(loggerPLAN, "## Módulo: Storage");
     } else {

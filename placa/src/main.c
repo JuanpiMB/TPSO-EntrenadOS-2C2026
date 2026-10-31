@@ -150,22 +150,56 @@ void* atender_cliente(void* arg) {
                 } else {
                     resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //SE SUPONE QUE FALLA SOLO SI NO HAY ESPACIO EN OFLOAD
                 }
-                responder(socket_cliente,resp);
+                enviar_paquete(resp, socket_cliente);
+                
+                eliminar_paquete(resp);
                 break;
-            }
             
-            case PLAN_PLACA_LIBERAR_ESPACIO:{
-                valores = recibir_paquete(socket_cliente);                
-                jid = *(uint32_t*) list_get(valores, 0);
-                uint32_t dir_logica = *(uint32_t*) list_get(valores, 1);                
-                free(valores);
-                if(liberar_espacio(jid, dir_logica)){
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);                    
+            case PLAN_PLACA_CARGAR_PAGINA:
+                valores = recibir_paquete(socket_cliente);
+                uint32_t jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t pagina = *(uint32_t*) list_get(valores, 1);
+                free(valores);                  
+                uint32_t marco = cargar_pagina(jid, pagina);
+
+                if(marco != -1){
+                    log_info(loggerPLACA, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d", jid, pagina, marco);
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
+                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
                 }
                 else{
-                    resp = crear_paquete(PLACA_PLAN_ERROR);                    
+                    resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //FALLA SI NO HAY ESPACIO O SI EL JOB NO EXISTE
                 }
-                responder(socket_cliente,resp);
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+
+                break;
+
+            case CORE_PLACA_OBTENER_MARCO: 
+                jid    = *(uint32_t*) list_get(valores, 0);
+                pagina = *(uint32_t*) list_get(valores, 1);
+
+                marco = obtener_marco(jid, pagina);
+
+                
+                if (marco >= 0) {
+                    resp = crear_paquete(PLACA_CORE_MARCO);
+                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
+                } else {
+                    resp= crear_paquete(PLACA_CORE_PAGE_FAULT);
+                }
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                break;
+            
+
+
+            case PLAN_PLACA_DESLOCK_PAGINAS:                
+                jid = *(uint32_t*) list_get(valores, 0);
+                deslockear_paginas(jid);
+                resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
                 break;
             }
 
