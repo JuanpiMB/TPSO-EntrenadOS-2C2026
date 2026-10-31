@@ -23,7 +23,10 @@ typedef enum {
     PLAN_CORE_ENVIAR_JOB    = 100,  // Planificador -> Core: JID + contexto
     CORE_PLAN_DEVOLVER_JOB  = 101,  // Core -> Planificador: JID + contexto + motivo
     PLAN_CORE_INTERRUPCION  = 102,  // Planificador -> Core: interrumpir quantum
- 
+    PLAN_CORE_SYSCALL_OK     = 103,  // Plan ->  Core: INIT_JOB / FREE terminaron bien
+    PLAN_CORE_ALLOC_OK       = 104,  // Plan ->  Core: ALLOC OK + dirección logica (uint32_t)
+    PLAN_CORE_JOB_FINALIZADO = 105,  // Plan ->  Core: el Job fue finalizado, abandonarlo
+
     // Syscalls Core -> Planificador
     SYSCALL_INIT_JOB            = 200,
     SYSCALL_EXIT                = 201,
@@ -36,8 +39,7 @@ typedef enum {
     SYSCALL_LOAD_CHECKPOINT     = 208,
     SYSCALL_DELETE_CHECKPOINT   = 209,
  
-    // Page Fault (Core -> Planificador)
-    CORE_PLAN_PAGE_FAULT    = 210,  // Core → Planificador: JID + nro_pagina
+
  
     // Planificador  <-> Placa 
     PLAN_PLACA_CREAR_JOB        = 300,  // Planificador -> Placa: JID + path

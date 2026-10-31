@@ -16,21 +16,13 @@ bool ejecutar_JNZ(t_registros_core* regs, char* reg, char* instruccion, uint32_t
  
 // FORWARD acumulador = acumulador + e1*e2  nos devuelve e3  escribe e3 en salida
 bool ejecutar_FORWARD(int socketPlaca, t_registros_core* regs,
-    char* reg_pesos, char* reg_entrada, char* reg_salida, char* reg_acum,
-    uint32_t jid, uint32_t* pagina_fault, t_log* logger);
+    char* reg_pesos, char* reg_entrada, char* reg_salida, char* reg_acum, uint32_t jid, uint32_t* pagina_fault, t_log* logger);
 
 // BACKWARD acumulador = acumulador - e1*e2 nos devuelve e3  escribe e3 en grad
-bool ejecutar_BACKWARD(int socketPlaca, t_registros_core* regs,
-     char* reg_pesos, char* reg_activ, char* reg_grad, char* reg_acum,
-     uint32_t jid, uint32_t* pagina_fault, t_log* logger);
+bool ejecutar_BACKWARD(int socketPlaca, t_registros_core* regs, char* reg_pesos, char* reg_activ, char* reg_grad, char* reg_acum, uint32_t jid, uint32_t* pagina_fault, t_log* logger);
 
 // UPDATE e2 = (e2+e1)/2  e3 = e3-e2  escribe e2 en estado e3 en pesos
-bool ejecutar_UPDATE(int socketPlaca, t_registros_core* regs,
-   char* reg_grad, char* reg_estado, char* reg_pesos,
-   uint32_t jid, uint32_t* pagina_fault, t_log* logger);
+bool ejecutar_UPDATE(int socketPlaca, t_registros_core* regs, char* reg_grad, char* reg_estado, char* reg_pesos, uint32_t jid, uint32_t* pagina_fault, t_log* logger);
 
-// syscalls 
-void syscall_exit (int socketPlan, t_registros_core* regs, uint32_t jid, t_log* logger);
-void syscall_init_job (int socketPlan, t_registros_core* regs, char* archivo, uint32_t jid, t_log* logger);
  
 #endif /* INSTRUCCIONES_H_ */
