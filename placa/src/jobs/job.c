@@ -58,7 +58,7 @@ static t_list* cargar_instrucciones(const char* nombre_archivo) {
 
 
 uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {    
-    if(path_pseudocodigo = NULL){
+    if(path_pseudocodigo == NULL){
         return -1;
     }
     
@@ -146,8 +146,8 @@ void finalizar_job(uint32_t jid) {
 
     free(job->tabla_paginas);
     free(job->path_pseudocodigo);
-    free(job);
     list_destroy_and_destroy_elements(job->instrucciones, free);
+    free(job);
 }
 
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {

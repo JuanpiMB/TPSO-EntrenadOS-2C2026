@@ -39,6 +39,7 @@ void* atender_cliente(void* arg){
     switch(op){
         case HANDSHAKE_CORE:{
             int id = *(int*)list_get(args, 0);
+            log_info(loggerPLAN, "Modulo : Core %d", id);//de testeo
             list_destroy_and_destroy_elements(args, free);
 
             t_core* core = malloc(sizeof(t_core));

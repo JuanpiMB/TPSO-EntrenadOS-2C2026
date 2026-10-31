@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#include <memoria/memoria.h>
+#include <ofload/ofload.h>
  
 #include <utils/conexiones.h>
 #include <utils/paquete.h>

@@ -9,6 +9,7 @@ int main(int argc, char* argv[]) {
     // 1. Config y logger
     iniciar_config(argv[1], argv[2]);
     log_info(loggerCORE, "## Core %s iniciando...", argv[2]);
+    int identificador = atoi(argv[2]);
  
     // 2. Conectarse a la Placa
     int socketPlaca = crearConexionCliente(configCORE->ip_placa, configCORE->puerto_placa);
@@ -26,6 +27,7 @@ int main(int argc, char* argv[]) {
     // 3. Conectarse al Planificador
     int socketPlan = crearConexionCliente(configCORE->ip_planificador, configCORE->puerto_planificador);
     t_paquete* hsPlan = crear_paquete(HANDSHAKE_CORE);
+    agregar_a_paquete(hsPlan, &identificador, sizeof(int));
     enviar_paquete(hsPlan, socketPlan);
     eliminar_paquete(hsPlan);
  

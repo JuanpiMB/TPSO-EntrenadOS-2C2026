@@ -90,7 +90,7 @@ static int conectar_y_handshake(char* ip, char* puerto, char* nombre_modulo){
     enviar_op(sock, HANDSHAKE_PLANIFICADOR);
 
     int respuesta = recibir_operacion(sock);
-    if(respuesta != -1){
+    if(respuesta == -1){
         return -1;
     }
     list_destroy_and_destroy_elements(recibir_paquete(sock), free);

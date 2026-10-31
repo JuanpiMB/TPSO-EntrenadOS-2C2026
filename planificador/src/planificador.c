@@ -19,6 +19,9 @@ void iniciar_planificador(void) {
     sem_init(&sem_ready, 0, 0);
     sem_init(&sem_cores_libres, 0, 0);
     sem_init(&sem_multiprogramacion, 0, configPLAN->grado_multiprogramacion);
+    //inicializacion de modulos
+    placa = malloc(sizeof(t_placa));
+    storage = malloc(sizeof(t_storage));
     //inicializacion de colas de servicios
     cola_labeler.cola = queue_create();
     pthread_mutex_init(&(cola_labeler.mutex_servicio), NULL);

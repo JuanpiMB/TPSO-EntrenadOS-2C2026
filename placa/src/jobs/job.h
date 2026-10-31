@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <pthread.h>
 #include <commons/collections/list.h>
+#include <commons/string.h>
 
 
 // Estructuras
