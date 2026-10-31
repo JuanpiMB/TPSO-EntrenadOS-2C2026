@@ -1,5 +1,6 @@
 #include "ciclo.h"
 #include "instrucciones.h"
+#include "syscalls.h"
 #include "mmu.h"
 #include <utils/paquete.h>
 #include <commons/string.h>
@@ -44,8 +45,8 @@ log_info(loggerCORE, "## JID: %u - Page Fault - Página: %u", jid, nro_pagina);
 mmu_deslock(socketPlaca, jid);
 
 t_paquete* p = crear_paquete(CORE_PLAN_DEVOLVER_JOB);
-agregar_a_paquete(p, &jid, sizeof(uint32_t));
 int motivo = MOTIVO_PAGE_FAULT;
+agregar_a_paquete(p, &jid, sizeof(uint32_t));
 agregar_a_paquete(p, &motivo, sizeof(int));
 agregar_a_paquete(p, &nro_pagina, sizeof(uint32_t));
 
@@ -87,8 +88,10 @@ void cargar_contexto(t_registros_core* regs, void* buf, int* desp) {
  
 // check interrupt, no es bloqueante
 static bool hay_interrupcion(int socketPlan) {
-    int cod_op;
+    if (consumir_interrupcion_pendiente())
+    return true;
 
+    int cod_op;
     ssize_t bytes = recv(socketPlan, &cod_op, sizeof(int), MSG_DONTWAIT);
     if (bytes > 0 && cod_op == PLAN_CORE_INTERRUPCION) {
     int size;
@@ -140,8 +143,8 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, t_registros_core* re
         char* op = args[0];
         bool modifico_pc = false;
         bool page_fault = false;
-        bool es_syscall_mem = false;
-     uint32_t nro_pagina_fault = 0;
+        uint32_t nro_pagina_fault = 0;
+        t_resultado_syscall res = SYSCALL_CONTINUA;
 
         // execute
      if(strcmp(op, "NOOP") == 0){
@@ -173,21 +176,49 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, t_registros_core* re
             page_fault = true;
 
      } else if (strcmp(op, "INIT_JOB") == 0) {
-            syscall_init_job(socketPlan, regs, args[1], jid, logger);
+        res = syscall_init_job(socketPlan, args[1], jid, logger);
+
+        } else if (strcmp(op, "ALLOC") == 0) {
+        res = syscall_alloc(socketPlan, regs, args[1], args[2], jid, logger);
+ 
+        } else if (strcmp(op, "FREE") == 0) {
+         res = syscall_free(socketPlan, regs, args[1], jid, logger);
+ 
+        } else if (strcmp(op, "LOAD_BATCH") == 0) {
+            res = syscall_load_batch(socketPlan, socketPlaca, regs, args[1], args[2], args[3], jid, &nro_pagina_fault, logger);
+ 
+        } else if (strcmp(op, "LABEL") == 0) {
+            res = syscall_label(socketPlan, socketPlaca, regs, args[1], args[2], jid, &nro_pagina_fault, logger);
+ 
+        } else if (strcmp(op, "REPORT") == 0) {
+            res = syscall_report(socketPlan, socketPlaca, regs, args[1], args[2], jid, &nro_pagina_fault, logger);
+ 
+        } else if (strcmp(op, "SAVE_CHECKPOINT") == 0) {
+            res = syscall_save_checkpoint(socketPlan, socketPlaca, regs, args[1], args[2], args[3], jid, &nro_pagina_fault, logger);
+ 
+        } else if (strcmp(op, "LOAD_CHECKPOINT") == 0) {
+        res = syscall_load_checkpoint(socketPlan, socketPlaca, regs, args[1], args[2], args[3], jid, &nro_pagina_fault, logger);
+ 
+        //syscalls bloqueantes, sin memoria, no pueden generar page fault
+        } else if (strcmp(op, "DELETE_CHECKPOINT") == 0) {
+            res = syscall_delete_checkpoint(socketPlan, regs, args[1], jid, logger);
+ 
  
       } else if(strcmp(op, "EXIT") == 0) {
-            log_info(logger, "## JID: %u - Ejecutando: EXIT", jid);
             mmu_deslock(socketPlaca, jid);
-            devolver_job(socketPlan, regs, jid, MOTIVO_EXIT_JOB);
-            terminar = true;
+            res = syscall_exit(socketPlan, regs, jid, logger);
  
         } else {
-            log_info(logger, "## JID: %u - Ejecutando: %s (pendiente memoria)", jid, op);
-            es_syscall_mem = true;
+        log_info(logger, "## JID: %u - Instruccion desconocida: %s", jid, op);
         }
  
+    if (res == SYSCALL_PAGE_FAULT)
+        page_fault = true;
+    else if (res == SYSCALL_JOB_DEVUELTO || res == SYSCALL_JOB_FINALIZADO)
+        terminar = true;
+
     if (page_fault) {
-         devolver_job_page_fault(socketPlan, socketPlaca, regs, jid, nro_pagina_fault);
+        devolver_job_page_fault(socketPlan, socketPlaca, regs, jid, nro_pagina_fault);
         terminar = true;
 
     } else if (!terminar) {
@@ -195,9 +226,7 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, t_registros_core* re
         if (!modifico_pc)
             regs->PC++;
 
-
-    if (!es_syscall_mem)
-         mmu_deslock(socketPlaca, jid);
+     mmu_deslock(socketPlaca, jid);
  
         // check interrupt
         if(hay_interrupcion(socketPlan)) {
@@ -205,25 +234,31 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, t_registros_core* re
             mmu_deslock(socketPlaca, jid);
             devolver_job(socketPlan, regs, jid, MOTIVO_FIN_QUANTUM);
         terminar = true;
-        }
-        string_array_destroy(args);
-        free(instruccion);
+        } 
+    }
+    string_array_destroy(args);
+     free(instruccion);
     }
 }
- 
 // loop principal
 void iniciar_ejecucion(int socketPlan, int socketPlaca, t_log* logger){
     while (1) {
         // esperar JID + contexto del plani
     int op = recibir_operacion(socketPlan);
-     if(op != PLAN_CORE_ENVIAR_JOB){
-        log_warning(logger, "Op inesperada del Planificador: %d", op);
-        continue;
+     if(op == -1) {
+        log_error(logger, "Se perdió la conexión con el Planificador");
+        return;
     }
+
      int size;
      void* buf = recibir_buffer(&size, socketPlan);
+    
+     if (op != PLAN_CORE_ENVIAR_JOB) {
+        log_debug(logger, "Se recibió una operación inesperada del Planificador: %d", op);
+        free(buf);
+        continue;
+    }
     int desp = 0;
- 
     //leer JID
     desp += sizeof(int);
      uint32_t jid;
@@ -236,6 +271,8 @@ void iniciar_ejecucion(int socketPlan, int socketPlaca, t_log* logger){
      free(buf);
 
      log_info(logger, "## JID: %u recibido — PC: %u", jid, regs.PC);
+
+     consumir_interrupcion_pendiente();
  
      ejecutar_ciclo(socketPlan, socketPlaca, &regs, jid, logger);
     }
