@@ -5,8 +5,16 @@ void* atender_cliente(void* arg) {
     bool conectado = true;
     while (conectado) {
         int cod = recibir_operacion(socket_cliente);
+
+        if (cod == -1) {
+            // El cliente se desconectó
+            log_info(loggerSTOR, "Cliente desconectado del socket %d", socket_cliente);
+            break;
+        }
         switch (cod) {
             case HANDSHAKE_PLANIFICADOR: {
+                t_list* valores = recibir_paquete(socket_cliente);                
+                list_destroy_and_destroy_elements(valores, free);
                 t_paquete* resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
@@ -33,7 +41,7 @@ void* atender_cliente(void* arg) {
                 conectado = false;
                 break;
             default:
-                log_warning(loggerSTOR, "Código de operación desconocido recibido: %d", cod);
+                log_warning(loggerSTOR, "Código de operación desconocido recibido: %d", cod);                
                 break;
         }
     }
