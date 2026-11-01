@@ -50,18 +50,22 @@ void cambiar_estado_locked(t_job* job, t_estado_job nuevo){
 
 // Solicita algo a la placa, y espera la respuesta. IMPORTANTE: Cuando la placa confirme algo TIENE QUE RESPONDER CON "RESPUESTA_OK" sino el plani queda bloqueado ahi
 bool placa_solicitar(op_code op, uint32_t jid, char* path, int parametro){//parametro puede ser el tamaño de alloc o el numero de pagina al cargar paginas
+    
     pthread_mutex_lock(&mutex_placa);
     t_paquete* paquete = crear_paquete(op);
     agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
     if (path != NULL) agregar_a_paquete(paquete, path, strlen(path) + 1);
     if (parametro > -1) agregar_a_paquete(paquete, &parametro, sizeof(int));
+    
     enviar_paquete(paquete, placa->socket);
     eliminar_paquete(paquete);
 
     int respuesta = recibir_operacion(placa->socket);
+    fprintf(stderr, "HASTA ACA ANDA %d\n", respuesta);
     if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(placa->socket), free);
     if(respuesta != PLACA_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
     pthread_mutex_unlock(&mutex_placa);
+    
     return (respuesta == PLACA_PLAN_RESPUESTA_OK);
 }
 
@@ -81,6 +85,7 @@ bool placa_solicitar_locked(op_code op, uint32_t jid, char* path, int parametro)
 }
 
 t_job* crear_job(char* path){
+    
     t_job* job = calloc(1, sizeof(t_job));
     job->jid = siguiente_jid();
     job->estado = JOB_NEW;
@@ -94,6 +99,7 @@ t_job* crear_job(char* path){
         free(job);
         return NULL;
     }
+    
     char* jid_str = string_itoa(job->jid);
 
     pthread_mutex_lock(&mutex_estados);

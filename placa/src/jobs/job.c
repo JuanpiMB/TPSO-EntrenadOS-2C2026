@@ -62,6 +62,7 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
         return -1;
     }
     
+    
     t_list* instrucciones = cargar_instrucciones(path_pseudocodigo);
     pthread_mutex_lock(&mutex_jobs);
     if (buscar_job_sin_lock(jid) != NULL) {          // JID repetido
@@ -70,7 +71,6 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
         return -1;
     }
 
-    pthread_mutex_lock(&mutex_jobs);
     t_job* job = malloc(sizeof(t_job));
 
     job->jid = jid;

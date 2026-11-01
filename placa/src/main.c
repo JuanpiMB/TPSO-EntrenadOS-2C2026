@@ -21,14 +21,17 @@ int main(int argc, char* argv[]) {
     // 3. Iniciar RAM
     
     inicializar_memoria(configPLACA->tam_memoria, configPLACA->tam_pagina);
+    
     inicializar_offload(configPLACA->path_offload, configPLACA->tam_offload, configPLACA->tam_pagina, configPLACA->retardo_offload);
     inicializar_jobs();
-
+    
 
     // 4. Aceptar conexiones
     while (1) {
+        
         int cliente = esperarCliente(socketServidor);
-        int* clientePtr = malloc(sizeof(int));
+        
+        int* clientePtr = malloc(sizeof(int));        
         *clientePtr = cliente;
  
         pthread_t hilo;
@@ -63,6 +66,7 @@ void* atender_cliente(void* arg) {
             log_info(loggerPLACA, "Cliente desconectado del socket %d", socket_cliente);
             break;
         }
+        
         t_list* valores = NULL;
         t_paquete* resp = NULL;
         uint32_t jid = 0;
@@ -88,20 +92,25 @@ void* atender_cliente(void* arg) {
                 break;
 
             case PLAN_PLACA_CREAR_JOB:
+                
                 valores = recibir_paquete(socket_cliente);
                 
                 jid = *(uint32_t*) list_get(valores, 0);
                 char* path = (char*) list_get(valores, 1);
                 
                 uint32_t jidref = crear_job(jid,path);
-
+                
+                free(valores);
                 if(jidref!=-1){
                     log_info(loggerPLACA, "## JID: %d - Job Creado",jidref);
+                    resp=crear_paquete(PLACA_PLAN_RESPUESTA_OK);
                 }
                 else{
                     log_warning(loggerPLACA, "No se pudo crar job %d", jid);
+                    resp = crear_paquete(-1);
                 }
-                free(valores);              
+                
+                responder(socket_cliente, resp);              
                 break;
             
             case PLAN_PLACA_FINALIZAR_JOB:{
@@ -150,24 +159,11 @@ void* atender_cliente(void* arg) {
                 } else {
                     resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //SE SUPONE QUE FALLA SOLO SI NO HAY ESPACIO EN OFLOAD
                 }
-                responder(socket_cliente,resp);
-                break;
-            }
-            
-            case PLAN_PLACA_LIBERAR_ESPACIO:{
-                valores = recibir_paquete(socket_cliente);                
-                jid = *(uint32_t*) list_get(valores, 0);
-                uint32_t dir_logica = *(uint32_t*) list_get(valores, 1);                
-                free(valores);
-                if(liberar_espacio(jid, dir_logica)){
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);                    
-                }
-                else{
-                    resp = crear_paquete(PLACA_PLAN_ERROR);                    
-                }
-                responder(socket_cliente,resp);
-                break;
-            }
+                enviar_paquete(resp, socket_cliente);
+                
+                eliminar_paquete(resp);
+                break;   
+            }        
 
             case PLAN_PLACA_CARGAR_PAGINA:{
                 valores = recibir_paquete(socket_cliente);
