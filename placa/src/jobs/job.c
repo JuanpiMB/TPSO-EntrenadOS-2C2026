@@ -70,7 +70,6 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
         return -1;
     }
 
-    pthread_mutex_lock(&mutex_jobs);
     t_job* job = malloc(sizeof(t_job));
 
     job->jid = jid;
