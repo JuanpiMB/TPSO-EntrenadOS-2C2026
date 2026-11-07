@@ -60,7 +60,7 @@ int main(int argc, char* argv[]) {
     }
  
     // 4. loop principal espera jobs y los ejecuta
-    iniciar_ejecucion(socketPlan, socketPlaca, loggerCORE);
+    iniciar_ejecucion(socketPlan, socketPlaca, socketInt, loggerCORE);
  
     liberar_config();
     return 0;

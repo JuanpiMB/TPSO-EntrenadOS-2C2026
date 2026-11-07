@@ -87,17 +87,18 @@ void cargar_contexto(t_registros_core* regs, void* buf, int* desp) {
 } // aca para cada registro saltea el campo de tamñao y copia el valor y avanza el desp
  
 // check interrupt, no es bloqueante
-static bool hay_interrupcion(int socketPlan) {
+static bool hay_interrupcion(int socketInterrupt) {
     if (consumir_interrupcion_pendiente())
     return true;
 
     int cod_op;
-    ssize_t bytes = recv(socketPlan, &cod_op, sizeof(int), MSG_DONTWAIT);
+    ssize_t bytes = recv(socketInterrupt, &cod_op, sizeof(int), MSG_DONTWAIT);
     if (bytes > 0 && cod_op == PLAN_CORE_INTERRUPCION) {
-    int size;
-    void* buf = recibir_buffer(&size, socketPlan);
-    free(buf);
-    return true;
+        int size;
+        void* buf = recibir_buffer(&size, socketInterrupt);
+        free(buf);
+
+        return true;
     }
     return false;
 }
@@ -126,7 +127,7 @@ static char* fetch(int socketPlaca, uint32_t jid, uint32_t pc, t_log* logger) {
 }
  
 // ciclo de job: fetch-decode-execute-check-interrupt
-static void ejecutar_ciclo(int socketPlan, int socketPlaca, t_registros_core* regs, uint32_t jid, t_log* logger) {
+static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInterrupt, t_registros_core* regs, uint32_t jid, t_log* logger) {
     bool terminar = false;
  
     while (!terminar) {
@@ -230,7 +231,7 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, t_registros_core* re
      mmu_deslock(socketPlaca, jid);
  
         // check interrupt
-        if(hay_interrupcion(socketPlan)) {
+        if(hay_interrupcion(socketInterrupt)) {
             log_info(logger, "## Interrupción recibida");
             mmu_deslock(socketPlaca, jid);
             devolver_job(socketPlan, regs, jid, MOTIVO_FIN_QUANTUM);
@@ -242,7 +243,7 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, t_registros_core* re
     }
 }
 // loop principal
-void iniciar_ejecucion(int socketPlan, int socketPlaca, t_log* logger){
+void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInterrupt, t_log* logger){
     while (1) {
         // esperar JID + contexto del plani
     int op = recibir_operacion(socketPlan);
@@ -275,6 +276,6 @@ void iniciar_ejecucion(int socketPlan, int socketPlaca, t_log* logger){
 
      consumir_interrupcion_pendiente();
  
-     ejecutar_ciclo(socketPlan, socketPlaca, &regs, jid, logger);
+     ejecutar_ciclo(socketPlan, socketInterrupt, socketPlaca, &regs, jid, logger);
     }
 }
