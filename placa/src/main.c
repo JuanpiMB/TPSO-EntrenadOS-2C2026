@@ -132,8 +132,8 @@ void* atender_cliente(void* arg) {
                 char* instr = obtener_instruccion(jid, pc);
 
                 if (instr != NULL) {
-                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s",
-                            jid, pc, instr);
+                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s", jid, pc, instr);
+
                     resp = crear_paquete(PLACA_CORE_INSTRUCCION);
                     agregar_a_paquete(resp, instr, strlen(instr) + 1);
                     free(instr);
@@ -163,7 +163,23 @@ void* atender_cliente(void* arg) {
                 
                 eliminar_paquete(resp);
                 break;   
-            }        
+            }     
+
+              case PLAN_PLACA_LIBERAR_ESPACIO:{
+                valores = recibir_paquete(socket_cliente);                
+                jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t dir_logica = *(uint32_t*) list_get(valores, 1);                
+                free(valores);
+                if(liberar_espacio(jid, dir_logica)){
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);    
+                    
+                }
+                else{
+                    resp = crear_paquete(PLACA_PLAN_ERROR);                    
+                }
+                responder(socket_cliente,resp);
+                break;
+            } 
 
             case PLAN_PLACA_CARGAR_PAGINA:{
                 valores = recibir_paquete(socket_cliente);

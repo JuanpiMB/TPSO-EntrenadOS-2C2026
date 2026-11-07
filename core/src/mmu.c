@@ -146,4 +146,11 @@ void mmu_deslock(int socketPlaca, uint32_t jid) {
     agregar_a_paquete(p, &jid, sizeof(uint32_t));
     enviar_paquete(p, socketPlaca);
     eliminar_paquete(p);
+
+    int op = recibir_operacion(socketPlaca);
+    if (op == -1) {
+        log_error(loggerCORE, "Se perdió la conexión con la Placa en el deslock");
+        return;
+    }
+    list_destroy_and_destroy_elements(recibir_paquete(socketPlaca), free);
 }

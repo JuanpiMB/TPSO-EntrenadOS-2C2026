@@ -123,15 +123,16 @@ static void atender_core(t_core* core){
                     break;
                 }
 
-                log_info(loggerPLAN, "## (%u) - Solicitó syscall: ALLOC", job_id);
+                
                 job_recibido->cant_syscalls++;
 
                 if (!placa_solicitar_alloc(job_id, tamanio, &direccion_retorno)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado memoria pero placa no pudo asignarle", job_id);
                     enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
-                }
-                retornar_direccion_core(core->socket, RETORNO_DIRECCION, direccion_retorno);
+                }                
+                log_info(loggerPLAN, "## (%u) - Envio Direccion Logica a Core", job_id);
+                retornar_direccion_core(core->socket, PLAN_CORE_ALLOC_OK , direccion_retorno);
                 break;
             }
             case SYSCALL_FREE:{
