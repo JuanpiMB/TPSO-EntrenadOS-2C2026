@@ -190,11 +190,12 @@ void* atender_cliente(void* arg) {
 
                 if(marco != -1){
                     log_info(loggerPLACA, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d", jid, pagina, marco);
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
-                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                    //agregar_a_paquete(resp, &marco, sizeof(int32_t));
                 }
                 else{
                     resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //FALLA SI NO HAY ESPACIO O SI EL JOB NO EXISTE
+                    log_warning(loggerPLACA, "## JID: %u - No se pudo cargar pagina", jid);
                 }
                 responder(socket_cliente,resp);
                 break;
