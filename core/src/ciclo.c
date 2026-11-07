@@ -112,8 +112,7 @@ static char* fetch(int socketPlaca, uint32_t jid, uint32_t pc, t_log* logger) {
  
     log_info(logger, "## JID: %u - FETCH - Program Counter: %u", jid, pc);
  
-    int op = recibir_operacion(socketPlaca);
-    fprintf(stderr, "HASTA ACA ANDA %d \n", op); 
+    int op = recibir_operacion(socketPlaca);    
     if (op == PLACA_CORE_INSTRUCCION) {
         int size;
         void* buf = recibir_buffer(&size, socketPlaca);
