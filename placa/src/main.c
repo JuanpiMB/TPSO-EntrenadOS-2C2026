@@ -132,8 +132,8 @@ void* atender_cliente(void* arg) {
                 char* instr = obtener_instruccion(jid, pc);
 
                 if (instr != NULL) {
-                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s",
-                            jid, pc, instr);
+                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s", jid, pc, instr);
+                    
                     resp = crear_paquete(PLACA_CORE_INSTRUCCION);
                     agregar_a_paquete(resp, instr, strlen(instr) + 1);
                     free(instr);

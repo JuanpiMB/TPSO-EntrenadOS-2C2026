@@ -28,7 +28,7 @@ typedef enum {
     PLAN_CORE_INTERRUPCION  = 102,  // Planificador -> Core: interrumpir quantum
     PLAN_EJECUTAR_JOB = 106, // Planificador -> Core: JID + registros
     RESPUESTA_OK = 107, // respuesta generica para indicar que todo salio bien, sin datos extra
-    RETORNO_DIRECCION = 108, //respuesta de la memoria asignada con alloc
+    //RETORNO_DIRECCION = 108, //respuesta de la memoria asignada con alloc
     RESPUESTA_ERROR = 109, //respuesta generica de error
  
     PLAN_CORE_SYSCALL_OK     = 103,  // Plan ->  Core: INIT_JOB / FREE terminaron bien

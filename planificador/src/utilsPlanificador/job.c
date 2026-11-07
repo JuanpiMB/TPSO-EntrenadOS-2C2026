@@ -61,7 +61,6 @@ bool placa_solicitar(op_code op, uint32_t jid, char* path, int parametro){//para
     eliminar_paquete(paquete);
 
     int respuesta = recibir_operacion(placa->socket);
-    fprintf(stderr, "HASTA ACA ANDA %d\n", respuesta);
     if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(placa->socket), free);
     if(respuesta != PLACA_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
     pthread_mutex_unlock(&mutex_placa);
@@ -78,10 +77,11 @@ bool placa_solicitar_locked(op_code op, uint32_t jid, char* path, int parametro)
     enviar_paquete(paquete, placa->socket);
     eliminar_paquete(paquete);
 
-    int respuesta = recibir_operacion(placa->socket);
+    /*int respuesta = recibir_operacion(placa->socket);
     if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(placa->socket), free);
-    if(respuesta != PLACA_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
-    return (respuesta == PLACA_PLAN_RESPUESTA_OK);
+    if(respuesta != PLACA_PLAN_RESPUESTA_DATOS) log_error(loggerPLAN, "La Placa no confirmó op %d del Job %u", op, jid);
+    return (respuesta == PLACA_PLAN_RESPUESTA_DATOS);*/
+    return true;
 }
 
 t_job* crear_job(char* path){
@@ -144,13 +144,13 @@ bool placa_solicitar_alloc(uint32_t job_id, int tamanio, uint32_t* direccion_ret
     uint32_t direccion_paquete;
     pthread_mutex_lock(&mutex_placa);
 
-    if (placa_solicitar_locked(PLAN_PLACA_ASIGNAR_ESPACIO, job_id, NULL, tamanio)){
+    if (placa_solicitar_locked(PLAN_PLACA_ASIGNAR_ESPACIO, job_id, NULL, tamanio)){           
         int resultado_operacion = recibir_operacion(placa->socket);
-        
         if (resultado_operacion != -1){
             t_list* paquete = recibir_paquete(placa->socket);
             
-            if (resultado_operacion == PLAN_PLACA_ASIGNAR_ESPACIO){
+            if (resultado_operacion == PLACA_PLAN_RESPUESTA_DATOS){
+                
                 direccion_paquete = *(uint32_t*)list_get(paquete, 0);
                 *direccion_retorno = direccion_paquete;
                 exito = true;
