@@ -56,6 +56,7 @@ uint32_t* get_tabla_fat(void) {
 void iniciar_filesystem(void) {
     fs = malloc(sizeof(t_filesystem));
     pthread_mutex_init(&fs->mutex_fs, NULL);
+
     fs->tamanio_total = (size_t)configSTOR->cant_bloques * configSTOR->tam_bloque;
     
     // Cálculo de bloques de la FAT
@@ -66,9 +67,22 @@ void iniciar_filesystem(void) {
     fs->bloque_inicio_datos = fs->bloque_inicio_directorio + configSTOR->bloques_directorio;
     fs->cant_bloques_datos = configSTOR->cant_bloques - fs->bloque_inicio_datos;
 
+    // Crear automáticamente la carpeta si no existe en el sistema
+    struct stat st = {0};
+    if (stat(configSTOR->path_storage, &st) == -1) {
+        mkdir(configSTOR->path_storage, 0775);
+    }
+
     // Ruta completa al archivo binario del filesystem
     char path_archivo[512];
-    snprintf(path_archivo, sizeof(path_archivo), "%s/fs.bin", configSTOR->path_storage);
+    size_t len = strlen(configSTOR->path_storage);
+    
+    if (len > 0 && configSTOR->path_storage[len - 1] == '/') {
+        snprintf(path_archivo, sizeof(path_archivo), "%sfs.bin", configSTOR->path_storage);
+    } else {
+        snprintf(path_archivo, sizeof(path_archivo), "%s/fs.bin", configSTOR->path_storage);
+    }
+
     bool existe = (access(path_archivo, F_OK) == 0);
 
     // Abrir o crear el archivo
