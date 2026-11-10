@@ -52,16 +52,20 @@ int main(int argc, char* argv[]) {
     // 2. Montar / Formatear el Filesystem
     iniciar_filesystem();
 
-    // 3. Levantar servidor (atiende al Planificador)
+    // 3. Iniciar Journal y Recuperación ante fallas
+    iniciar_journal();
+    ejecutar_recuperacion_journal();
+
+    // 4. Levantar servidor (atiende al Planificador)
     int socketServidor = crearConexionServidor(configSTOR->puerto_escucha);
     log_info(loggerSTOR, "## Servidor escuchando en puerto %s", configSTOR->puerto_escucha);
 
-    // 4. Iniciar hilo de la Consola local interactiva 
+    // 5. Iniciar hilo de la Consola local interactiva 
     pthread_t hilo_consola;
     pthread_create(&hilo_consola, NULL, iniciar_consola, NULL);
     pthread_detach(hilo_consola);
 
-    // 5. Bucle para aceptar conexiones de clientes
+    // 6. Bucle para aceptar conexiones de clientes
     while (1) {
         int cliente = esperarCliente(socketServidor);
         int* clientePtr = malloc(sizeof(int));

@@ -5,6 +5,8 @@
 #include <utilsStorage/sharedStorage.h>
 #include <fs/filesystem.h> 
 #include <consola.h>
+#include <journal/journal.h>
+#include <journal/recovery.h>
 
 void* atender_cliente(void* arg);
  
