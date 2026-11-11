@@ -48,7 +48,6 @@ t_paquete* p = crear_paquete(CORE_PLAN_DEVOLVER_JOB);
 int motivo = MOTIVO_PAGE_FAULT;
 agregar_a_paquete(p, &jid, sizeof(uint32_t));
 agregar_a_paquete(p, &motivo, sizeof(int));
-agregar_a_paquete(p, &nro_pagina, sizeof(uint32_t));
 
 agregar_a_paquete(p, &regs->PC, sizeof(uint32_t));
 agregar_a_paquete(p, &regs->P0, sizeof(uint32_t));
@@ -64,7 +63,10 @@ agregar_a_paquete(p, &regs->DX, sizeof(uint32_t));
 agregar_a_paquete(p, &regs->E1, sizeof(uint32_t));
 agregar_a_paquete(p, &regs->E2, sizeof(uint32_t));
 agregar_a_paquete(p, &regs->E3, sizeof(uint32_t));
+agregar_a_paquete(p, &nro_pagina, sizeof(uint32_t)); // NAHUE: CAMBIO DE POSICION EN NRO DE PAGINA PARA QUE PLANI LO PUEDA LEER
 enviar_paquete(p, socketPlan);
+
+ 
 eliminar_paquete(p);
 }
 
