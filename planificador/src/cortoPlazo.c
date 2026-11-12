@@ -161,7 +161,21 @@ void* hilo_planificador_corto_plazo(void* args){
 
         t_paquete* p = crear_paquete(PLAN_CORE_ENVIAR_JOB);
         agregar_a_paquete(p, &jid, sizeof(jid));
-        agregar_a_paquete(p, &registros, sizeof(registros));
+        //agregar_a_paquete(p, &registros, sizeof(registros));
+        agregar_a_paquete(p, &registros.PC, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.P0, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.P1, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.P2, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.P3, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.P4, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.P5, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.AX, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.BX, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.CX, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.DX, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.E1, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.E2, sizeof(uint32_t));
+        agregar_a_paquete(p, &registros.E3, sizeof(uint32_t)); // NAHUEL: LO PONGO ASI PARA QUE DESEMPAQUETE IGUAL QUE COMO EMPEQUETA CORE
         agregar_a_paquete(p, &despacho, sizeof(despacho));
 
         enviar_paquete(p, socket);
