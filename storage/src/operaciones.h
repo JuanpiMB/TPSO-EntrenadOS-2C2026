@@ -13,5 +13,7 @@ typedef enum {
 } t_resp_operacion;
 
 t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint32_t tamanio);
+t_resp_operacion cargar_checkpoint(const char* nombre, void** buffer_salida, uint32_t* tamanio_salida);
+t_resp_operacion eliminar_checkpoint(const char* nombre);
 
 #endif /* OPERACIONES_H_ */

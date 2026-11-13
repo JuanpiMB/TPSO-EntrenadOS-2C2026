@@ -44,7 +44,7 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
 
     uint32_t primer_bloque = *((uint32_t*)list_get(bloques, 0));
 
-    // --- PASO 1 DEL JOURNAL: Registro anticipado de modificaciones ---
+    // Registro anticipado de modificaciones
     uint32_t id_asiento = journal_iniciar_asiento();
     journal_registrar_op_dir(id_asiento, idx_libre, nombre, tamanio, primer_bloque);
 
@@ -73,7 +73,7 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
 
     journal_commitear_asiento(id_asiento);
 
-    // --- PASO 2 DEL JOURNAL: Escritura en el Filesystem real ---
+    // Escritura en el Filesystem real
     bytes_restantes = tamanio;
     ptr_datos = (const uint8_t*)datos;
 
@@ -102,7 +102,105 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
     // Asiento completamente aplicado
     journal_marcar_applied(id_asiento);
     log_info(loggerSTOR, "## Guardado Checkpoint: %s - Tamaño: %u completada", nombre, tamanio);
+
+    list_destroy_and_destroy_elements(bloques, free);
+    pthread_mutex_unlock(&fs->mutex_fs);
+    return OP_EXITO;
+}
+
+t_resp_operacion cargar_checkpoint(const char* nombre, void** buffer_salida, uint32_t* tamanio_salida) {
+    log_info(loggerSTOR, "## Solicitud Cargar Checkpoint: %s", nombre);
+    pthread_mutex_lock(&fs->mutex_fs);
+
+    t_directorio_entry* dir = get_tabla_directorio();
+    uint32_t max_entradas = cant_max_entradas_directorio();
+    int idx = -1;
     
+    for (uint32_t i = 0; i < max_entradas; i++) {
+        if (dir[i].estado == 1 && strcmp(dir[i].nombre, nombre) == 0) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx == -1) {
+        pthread_mutex_unlock(&fs->mutex_fs);
+        return OP_ERROR_NO_EXISTE;
+    }
+
+    uint32_t tamanio = dir[idx].tamanio;
+    t_list* bloques = fat_obtener_cadena(dir[idx].primer_bloque);
+    void* datos = malloc(tamanio > 0 ? tamanio : 1);
+    uint32_t bytes_leidos = 0;
+    char buffer_bloque[configSTOR->tam_bloque];
+
+    for (int i = 0; i < list_size(bloques) && bytes_leidos < tamanio; i++) {
+        uint32_t nro_bloque = *((uint32_t*)list_get(bloques, i));
+        leer_bloque(nro_bloque, buffer_bloque);
+        
+        log_info(loggerSTOR, "## Acceso Bloque - Checkpoint: %s - Bloque: %u", nombre, nro_bloque);
+        uint32_t por_copiar = configSTOR->tam_bloque;
+        if (bytes_leidos + por_copiar > tamanio) {
+            por_copiar = tamanio - bytes_leidos;
+        }
+        memcpy((char*)datos + bytes_leidos, buffer_bloque, por_copiar);
+        bytes_leidos += por_copiar;
+    }
+
+    *buffer_salida = datos;
+    *tamanio_salida = tamanio;
+   
+    log_info(loggerSTOR, "## Carga Checkpoint: %s - Tamaño: %u completada", nombre, tamanio);
+    
+    list_destroy_and_destroy_elements(bloques, free);
+    pthread_mutex_unlock(&fs->mutex_fs);
+    return OP_EXITO;
+}
+
+t_resp_operacion eliminar_checkpoint(const char* nombre) {
+    log_info(loggerSTOR, "## Solicitud Eliminacion Checkpoint: %s", nombre);
+    pthread_mutex_lock(&fs->mutex_fs);
+
+    t_directorio_entry* dir = get_tabla_directorio();
+    uint32_t max_entradas = cant_max_entradas_directorio();
+
+    int idx = -1;
+    for (uint32_t i = 0; i < max_entradas; i++) {
+        if (dir[i].estado == 1 && strcmp(dir[i].nombre, nombre) == 0) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx == -1) {
+        pthread_mutex_unlock(&fs->mutex_fs);
+        return OP_ERROR_NO_EXISTE;
+    }
+
+    uint32_t tamanio = dir[idx].tamanio;
+    uint32_t primer_bloque = dir[idx].primer_bloque;
+    t_list* bloques = fat_obtener_cadena(primer_bloque);
+
+    // Anotar la baja 
+    uint32_t id_asiento = journal_iniciar_asiento();
+    journal_registrar_op_dir(id_asiento, idx, "", 0, 0);
+
+    for (int i = 0; i < list_size(bloques); i++) {
+        uint32_t nro_bloque = *((uint32_t*)list_get(bloques, i));
+        journal_registrar_op_fat(id_asiento, nro_bloque, FAT_ENTRY_FREE);
+    }
+
+    journal_commitear_asiento(id_asiento);
+
+    // Aplicar en el Filesystem 
+    fat_liberar_cadena(primer_bloque);
+
+    dir[idx].estado = 0;
+    memset(dir[idx].nombre, 0, sizeof(dir[idx].nombre));
+    dir[idx].tamanio = 0;
+    dir[idx].primer_bloque = 0;
+
+    journal_marcar_applied(id_asiento);
+    log_info(loggerSTOR, "## Eliminacion Checkpoint: %s - Tamaño: %u completada", nombre, tamanio);
+
     list_destroy_and_destroy_elements(bloques, free);
     pthread_mutex_unlock(&fs->mutex_fs);
     return OP_EXITO;
