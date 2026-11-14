@@ -3,6 +3,7 @@ void* atender_cliente(void* arg) {
     int socket_cliente = *((int*)arg);
     free(arg);
     bool conectado = true;
+
     while (conectado) {
         int cod = recibir_operacion(socket_cliente);
         switch (cod) {
@@ -15,17 +16,66 @@ void* atender_cliente(void* arg) {
             }
             case PLAN_STOR_GUARDAR_CHECKPOINT: {
                 log_info(loggerSTOR, "Solicitud para Guardar Checkpoint recibida");
-                // Más adelante llamaremos a la función guardar_checkpoint(...)
+                t_list* valores = recibir_paquete(socket_cliente);
+                char* nombre = (char*)list_get(valores, 0);
+                uint32_t tamanio = *((uint32_t*)list_get(valores, 1));
+                void* datos = list_get(valores, 2);
+
+                t_resp_operacion resultado = guardar_checkpoint(nombre, datos, tamanio);
+
+                t_paquete* resp;
+                if (resultado == OP_EXITO) {
+                    resp = crear_paquete(STOR_PLAN_RESPUESTA_OK);
+                } else {
+                    resp = crear_paquete(STOR_PLAN_SIN_ESPACIO);
+                }
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                
+                list_destroy_and_destroy_elements(valores, free);
                 break;
             }
             case PLAN_STOR_CARGAR_CHECKPOINT: {
                 log_info(loggerSTOR, "Solicitud para Cargar Checkpoint recibida");
-                // Más adelante llamaremos a la función cargar_checkpoint(...)
+                t_list* valores = recibir_paquete(socket_cliente);
+                char* nombre = (char*)list_get(valores, 0);
+                void* datos = NULL;
+                uint32_t tamanio = 0;
+
+                t_resp_operacion resultado = cargar_checkpoint(nombre, &datos, &tamanio);
+
+                t_paquete* resp;
+                if (resultado == OP_EXITO) {
+                    resp = crear_paquete(STOR_PLAN_RESPUESTA_DATOS);
+                    agregar_a_paquete(resp, &tamanio, sizeof(uint32_t));
+                    agregar_a_paquete(resp, datos, tamanio);
+                    free(datos); 
+                } else {
+                    resp = crear_paquete(STOR_PLAN_NO_EXISTE);
+                }
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+
+                list_destroy_and_destroy_elements(valores, free);
                 break;
             }
             case PLAN_STOR_ELIMINAR_CHECKPOINT: {
                 log_info(loggerSTOR, "Solicitud para Eliminar Checkpoint recibida");
-                // Más adelante llamaremos a la función eliminar_checkpoint(...)
+                t_list* valores = recibir_paquete(socket_cliente);
+                char* nombre = (char*)list_get(valores, 0);
+
+                t_resp_operacion resultado = eliminar_checkpoint(nombre);
+
+                t_paquete* resp;
+                if (resultado == OP_EXITO) {
+                    resp = crear_paquete(STOR_PLAN_RESPUESTA_OK);
+                } else {
+                    resp = crear_paquete(STOR_PLAN_NO_EXISTE);
+                }
+                enviar_paquete(resp, socket_cliente);
+                eliminar_paquete(resp);
+                    
+                list_destroy_and_destroy_elements(valores, free);
                 break;
             }
             case -1:

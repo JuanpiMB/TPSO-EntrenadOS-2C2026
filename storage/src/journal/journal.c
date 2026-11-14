@@ -98,6 +98,14 @@ void journal_marcar_applied(uint32_t id_asiento) {
     pthread_mutex_unlock(&mutex_journal);
 }
 
+void journal_actualizar_siguiente_id(uint32_t nuevo_id) {
+    pthread_mutex_lock(&mutex_journal);
+    if (nuevo_id >= siguiente_id_asiento) {
+        siguiente_id_asiento = nuevo_id + 1;
+    }
+    pthread_mutex_unlock(&mutex_journal);
+}
+
 void destruir_journal(void) {
     pthread_mutex_lock(&mutex_journal);
     if (archivo_journal) {

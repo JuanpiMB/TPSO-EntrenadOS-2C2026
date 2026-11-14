@@ -58,6 +58,9 @@ static void liberar_operacion(void* elemento) {
 // Resuelve el estado de un asiento: lo re-aplica si tenía COMMIT sin APPLIED, o lo descarta
 static void resolver_asiento_actual(uint32_t id_actual, bool tiene_commit, bool tiene_applied, t_list* operaciones_asiento) {
     if (id_actual == 0) return;
+
+    journal_actualizar_siguiente_id(id_actual);
+    
     if (tiene_commit && !tiene_applied) {
         reaplicar_operaciones(operaciones_asiento);
         journal_marcar_applied(id_actual);

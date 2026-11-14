@@ -14,7 +14,8 @@ void journal_registrar_op_dir(uint32_t id_asiento, uint32_t idx_dir, const char*
 void journal_registrar_op_fat(uint32_t id_asiento, uint32_t nro_entrada, uint32_t valor);
 void journal_registrar_op_write(uint32_t id_asiento, uint32_t nro_bloque, const void* contenido, size_t tamanio);
 
-// Conversor de bytes a string hexadecimal para los bloques
+void journal_actualizar_siguiente_id(uint32_t nuevo_id);
+
 void bytes_a_hex(const void* src, size_t len, char* dst);
 
 #endif /* JOURNAL_H_ */

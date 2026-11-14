@@ -7,6 +7,7 @@
 #include <consola.h>
 #include <journal/journal.h>
 #include <journal/recovery.h>
+#include <operaciones.h>
 
 void* atender_cliente(void* arg);
  
