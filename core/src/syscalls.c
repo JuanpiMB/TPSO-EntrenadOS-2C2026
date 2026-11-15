@@ -41,6 +41,7 @@ static int esperar_respuesta_plan(int socketPlan, void** buf_out) {
 static t_resultado_syscall esperar_ok(int socketPlan, char* syscall, uint32_t jid, t_log* logger) {
     void* buf;
     int op = esperar_respuesta_plan(socketPlan, &buf);
+    log_info(logger, "DEBUG: Operación recibida del planificador: %d", op);
     free(buf);
  
   if (op == PLAN_CORE_SYSCALL_OK)

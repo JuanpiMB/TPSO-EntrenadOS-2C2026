@@ -11,6 +11,7 @@
 #include <fcntl.h>      
 #include <unistd.h>     
 #include <sys/mman.h>   
+#include <sys/stat.h>
       
 
 #endif /* SHAREDSTORAGE_H_ */

@@ -62,6 +62,7 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
         return -1;
     }
     
+    
     t_list* instrucciones = cargar_instrucciones(path_pseudocodigo);
     pthread_mutex_lock(&mutex_jobs);
     if (buscar_job_sin_lock(jid) != NULL) {          // JID repetido
@@ -70,7 +71,6 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
         return -1;
     }
 
-    pthread_mutex_lock(&mutex_jobs);
     t_job* job = malloc(sizeof(t_job));
 
     job->jid = jid;
@@ -186,9 +186,16 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
         job->tabla_paginas[idx].uso           = false;
         job->tabla_paginas[idx].modificado    = false;
         job->tabla_paginas[idx].lockeada      = false;
+        job->tabla_paginas[idx].asignada      = true;
         job->tabla_paginas[idx].ultimo_uso    = 0;
     }
     job->cantidad_paginas = total_paginas;
+
+    t_asignacion* a = malloc(sizeof(t_asignacion));
+    a->pag_inicio   = pagina_inicio;
+    a->cant_paginas = cant_paginas_nuevas;
+    a->tamanio      = tamanio;
+    list_add(job->asignaciones, a);
 
     pthread_mutex_unlock(&job->mutex_tabla);
 
@@ -196,8 +203,12 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
 }
 
 bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {
+    fprintf(stderr, "HASTA ACA ANDA \n");                 
     t_job* job = buscar_job(jid);
-    if (job == NULL) return false;
+    if (job == NULL){
+        log_warning(loggerPLACA, "FREE: el JID %u no existe (dir lógica %u)", jid, direccion_logica);
+        return false;
+    }
     uint32_t pag_ini = direccion_logica / configPLACA->tam_pagina;
 
     pthread_mutex_lock(&job->mutex_tabla);
@@ -210,6 +221,7 @@ bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {
     }
 
     if (!a) { 
+        log_warning(loggerPLACA,"FREE: JID %u - no hay asignación que empiece en la página %u (dir lógica %u). Asignaciones existentes: %d",jid, pag_ini, direccion_logica, list_size(job->asignaciones));
         pthread_mutex_unlock(&job->mutex_tabla); return false; 
     }
 

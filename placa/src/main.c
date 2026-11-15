@@ -21,14 +21,17 @@ int main(int argc, char* argv[]) {
     // 3. Iniciar RAM
     
     inicializar_memoria(configPLACA->tam_memoria, configPLACA->tam_pagina);
+    
     inicializar_offload(configPLACA->path_offload, configPLACA->tam_offload, configPLACA->tam_pagina, configPLACA->retardo_offload);
     inicializar_jobs();
-
+    
 
     // 4. Aceptar conexiones
     while (1) {
+        
         int cliente = esperarCliente(socketServidor);
-        int* clientePtr = malloc(sizeof(int));
+        
+        int* clientePtr = malloc(sizeof(int));        
         *clientePtr = cliente;
  
         pthread_t hilo;
@@ -63,6 +66,7 @@ void* atender_cliente(void* arg) {
             log_info(loggerPLACA, "Cliente desconectado del socket %d", socket_cliente);
             break;
         }
+        
         t_list* valores = NULL;
         t_paquete* resp = NULL;
         uint32_t jid = 0;
@@ -88,20 +92,25 @@ void* atender_cliente(void* arg) {
                 break;
 
             case PLAN_PLACA_CREAR_JOB:
+                
                 valores = recibir_paquete(socket_cliente);
                 
                 jid = *(uint32_t*) list_get(valores, 0);
                 char* path = (char*) list_get(valores, 1);
                 
                 uint32_t jidref = crear_job(jid,path);
-
+                
+                free(valores);
                 if(jidref!=-1){
                     log_info(loggerPLACA, "## JID: %d - Job Creado",jidref);
+                    resp=crear_paquete(PLACA_PLAN_RESPUESTA_OK);
                 }
                 else{
                     log_warning(loggerPLACA, "No se pudo crar job %d", jid);
+                    resp = crear_paquete(-1);
                 }
-                free(valores);              
+                
+                responder(socket_cliente, resp);              
                 break;
             
             case PLAN_PLACA_FINALIZAR_JOB:{
@@ -123,8 +132,8 @@ void* atender_cliente(void* arg) {
                 char* instr = obtener_instruccion(jid, pc);
 
                 if (instr != NULL) {
-                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s",
-                            jid, pc, instr);
+                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s", jid, pc, instr);
+
                     resp = crear_paquete(PLACA_CORE_INSTRUCCION);
                     agregar_a_paquete(resp, instr, strlen(instr) + 1);
                     free(instr);
@@ -153,55 +162,24 @@ void* atender_cliente(void* arg) {
                 enviar_paquete(resp, socket_cliente);
                 
                 eliminar_paquete(resp);
-                break;
-            
-            case PLAN_PLACA_CARGAR_PAGINA:
-                valores = recibir_paquete(socket_cliente);
-                uint32_t jid = *(uint32_t*) list_get(valores, 0);
-                uint32_t pagina = *(uint32_t*) list_get(valores, 1);
-                free(valores);                  
-                uint32_t marco = cargar_pagina(jid, pagina);
+                break;   
+            }     
 
-                if(marco != -1){
-                    log_info(loggerPLACA, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d", jid, pagina, marco);
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
-                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
+              case PLAN_PLACA_LIBERAR_ESPACIO:{
+                valores = recibir_paquete(socket_cliente);                
+                jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t dir_logica = *(uint32_t*) list_get(valores, 1);                
+                free(valores);
+                if(liberar_espacio(jid, dir_logica)){
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);    
+                    
                 }
                 else{
-                    resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //FALLA SI NO HAY ESPACIO O SI EL JOB NO EXISTE
+                    resp = crear_paquete(PLACA_PLAN_ERROR);                    
                 }
-                enviar_paquete(resp, socket_cliente);
-                eliminar_paquete(resp);
-
+                responder(socket_cliente,resp);
                 break;
-
-            case CORE_PLACA_OBTENER_MARCO: 
-                jid    = *(uint32_t*) list_get(valores, 0);
-                pagina = *(uint32_t*) list_get(valores, 1);
-
-                marco = obtener_marco(jid, pagina);
-
-                
-                if (marco >= 0) {
-                    resp = crear_paquete(PLACA_CORE_MARCO);
-                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
-                } else {
-                    resp= crear_paquete(PLACA_CORE_PAGE_FAULT);
-                }
-                enviar_paquete(resp, socket_cliente);
-                eliminar_paquete(resp);
-                break;
-            
-
-
-            case PLAN_PLACA_DESLOCK_PAGINAS:                
-                jid = *(uint32_t*) list_get(valores, 0);
-                deslockear_paginas(jid);
-                resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
-                enviar_paquete(resp, socket_cliente);
-                eliminar_paquete(resp);
-                break;
-            }
+            } 
 
             case PLAN_PLACA_CARGAR_PAGINA:{
                 valores = recibir_paquete(socket_cliente);
@@ -212,11 +190,12 @@ void* atender_cliente(void* arg) {
 
                 if(marco != -1){
                     log_info(loggerPLACA, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d", jid, pagina, marco);
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
-                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                    //agregar_a_paquete(resp, &marco, sizeof(int32_t));
                 }
                 else{
                     resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //FALLA SI NO HAY ESPACIO O SI EL JOB NO EXISTE
+                    log_warning(loggerPLACA, "## JID: %u - No se pudo cargar pagina", jid);
                 }
                 responder(socket_cliente,resp);
                 break;

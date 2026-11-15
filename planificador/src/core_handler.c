@@ -123,15 +123,16 @@ static void atender_core(t_core* core){
                     break;
                 }
 
-                log_info(loggerPLAN, "## (%u) - Solicitó syscall: ALLOC", job_id);
+                
                 job_recibido->cant_syscalls++;
 
                 if (!placa_solicitar_alloc(job_id, tamanio, &direccion_retorno)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado memoria pero placa no pudo asignarle", job_id);
                     enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
-                }
-                retornar_direccion_core(core->socket, RETORNO_DIRECCION, direccion_retorno);
+                }                
+                log_info(loggerPLAN, "## (%u) - Envio Direccion Logica a Core", job_id);
+                retornar_direccion_core(core->socket, PLAN_CORE_ALLOC_OK , direccion_retorno);
                 break;
             }
             case SYSCALL_FREE:{
@@ -232,6 +233,22 @@ static void atender_core(t_core* core){
 
                 core->servicio_pendiente = servicio_log;
                 core->cola_servicio_pendiente = &cola_logger;
+                break;
+            }
+            case SYSCALL_EXIT: {
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
+     
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    enviar_op(core->socket, RESPUESTA_ERROR);
+                    break;
+                }
+     
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: EXIT", job_id);
+                job_recibido->cant_syscalls++;
+     
+                enviar_op(core->socket, PLAN_CORE_SYSCALL_OK); 
                 break;
             }
             default: {
@@ -372,7 +389,7 @@ static void procesar_init_job(t_core* core, t_list* args){
     t_job* job = crear_job(path);
     if (job == NULL) log_error(loggerPLAN, "El Job %u no pudo crear un nuevo Job desde %s", jid, path);
     job->cant_syscalls++;
-    enviar_op(core->socket, RESPUESTA_OK); // ES LO QUE NECESITA EL CORE PARA CONTINUAR SU EJECUCION.
+    enviar_op(core->socket, PLAN_CORE_SYSCALL_OK); // ES LO QUE NECESITA EL CORE PARA CONTINUAR SU EJECUCION.
 }
 
 static void desconectar_core(t_core* core){
