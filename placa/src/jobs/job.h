@@ -52,12 +52,17 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio);
 bool liberar_espacio(uint32_t jid, uint32_t direccion_logica);
 int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina);
 uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina);
+void deslockear_paginas(uint32_t jid);
 
 uint64_t proximo_acceso(void);
 uint32_t ejecutar_reemplazo(void);
 static bool elegir_victima_lru(t_job** job_v, uint32_t* pag_v);
 static bool elegir_victima_clock(t_job** job_v, uint32_t* pag_v);
 
-void deslockear_paginas(uint32_t jid);
+
+
+uint32_t cantidad_marcos_lockeados(void);
+uint32_t cantidad_jobs(void);
+void listar_jobs(void)
 
 #endif 
