@@ -108,3 +108,12 @@ void offload_escribir_pagina(uint32_t jid, uint32_t pagina, const void* buffer_o
         pwrite(fd_offload, buffer_origen, tam_pag, (off_t) b * tam_pag);
     pthread_mutex_unlock(&mutex_offload);
 }
+
+void offload_info(uint32_t* ocupados, uint32_t* totales) {
+    pthread_mutex_lock(&mutex_offload);
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < cant_bloques; i++) if (bloques[i].ocupado) n++;
+    *ocupados = n;
+    *totales = cant_bloques;
+    pthread_mutex_unlock(&mutex_offload);
+}
