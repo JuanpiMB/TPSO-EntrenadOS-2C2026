@@ -92,6 +92,7 @@ typedef enum {
     MOTIVO_SYSCALL_BLOQ     = 602,
     MOTIVO_PAGE_FAULT       = 603,
     MOTIVO_DESCONEXION      = 604,
+    MOTIVO_ERROR_ALLOC      = 605,
  
 } op_code;
  

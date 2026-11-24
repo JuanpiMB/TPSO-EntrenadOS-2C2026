@@ -50,14 +50,13 @@ uint32_t e1, e2;
 if (!mmu_leer_uint32(socketPlaca, jid, dir_pesos,   &e1, pagina_fault, logger)) return false;
 if (!mmu_leer_uint32(socketPlaca, jid, dir_entrada, &e2, pagina_fault, logger)) return false;
 
+uint32_t acum = obtener_registro(regs, reg_acum) + e1 * e2;
+if (!mmu_escribir_uint32(socketPlaca, jid, dir_salida, acum, pagina_fault, logger)) return false;
+
 regs->E1 = e1;
 regs->E2 = e2;
-uint32_t acum = obtener_registro(regs, reg_acum) + e1 * e2;
-escribir_registro(regs, reg_acum, acum);
 regs->E3 = acum;
-
-if (!mmu_escribir_uint32(socketPlaca, jid, dir_salida, regs->E3, pagina_fault, logger)) return false;
-
+escribir_registro(regs, reg_acum, acum);
 return true;
 }
 
@@ -74,14 +73,13 @@ uint32_t e1, e2;
 if (!mmu_leer_uint32(socketPlaca, jid, dir_pesos, &e1, pagina_fault, logger)) return false;
 if (!mmu_leer_uint32(socketPlaca, jid, dir_activ, &e2, pagina_fault, logger)) return false;
 
+uint32_t acum = obtener_registro(regs, reg_acum) - e1 * e2;
+if (!mmu_escribir_uint32(socketPlaca, jid, dir_grad, acum, pagina_fault, logger)) return false;
+
 regs->E1 = e1;
 regs->E2 = e2;
-uint32_t acum = obtener_registro(regs, reg_acum) - e1 * e2;
-escribir_registro(regs, reg_acum, acum);
 regs->E3 = acum;
-
-if (!mmu_escribir_uint32(socketPlaca, jid, dir_grad, regs->E3, pagina_fault, logger)) return false;
-
+escribir_registro(regs, reg_acum, acum);
 return true;
 }
 
@@ -102,18 +100,26 @@ if (!mmu_leer_uint32(socketPlaca, jid, dir_grad, &e1, pagina_fault, logger)) ret
 if (!mmu_leer_uint32(socketPlaca, jid, dir_estado, &e2, pagina_fault, logger)) return false;
 if (!mmu_leer_uint32(socketPlaca, jid, dir_pesos, &e3, pagina_fault, logger)) return false;
 
-regs->E1 = e1;
-regs->E2 = e2;
-regs->E3 = e3;
-
-regs->E2 = (regs->E2 + regs->E1) / 2;
-
-regs->E3 = regs->E3 - regs->E2;
+uint32_t nuevo_estado = (e2 + e1) / 2;
+uint32_t nuevos_pesos = e3 - nuevo_estado;
 
 // aca escribo e2 en estado y e3 en pesos
-if (!mmu_escribir_uint32(socketPlaca, jid, dir_estado, regs->E2, pagina_fault, logger)) return false;
-if (!mmu_escribir_uint32(socketPlaca, jid, dir_pesos,  regs->E3, pagina_fault, logger)) return false;
+t_list* pares_estado;
+if (!mmu_traducir_rango(socketPlaca, jid, dir_estado, sizeof(uint32_t), &pares_estado, pagina_fault)) return false;
+t_list* pares_pesos;
+if (!mmu_traducir_rango(socketPlaca, jid, dir_pesos, sizeof(uint32_t), &pares_pesos, pagina_fault)) {
+    list_destroy_and_destroy_elements(pares_estado, free);
+    return false;
+}
+list_destroy_and_destroy_elements(pares_estado, free);
+list_destroy_and_destroy_elements(pares_pesos, free);
 
+if (!mmu_escribir_uint32(socketPlaca, jid, dir_estado, nuevo_estado, pagina_fault, logger)) return false;
+if (!mmu_escribir_uint32(socketPlaca, jid, dir_pesos, nuevos_pesos, pagina_fault, logger)) return false;
+
+regs->E1 = e1;
+regs->E2 = nuevo_estado;
+regs->E3 = nuevos_pesos;
 return true;
 }
 

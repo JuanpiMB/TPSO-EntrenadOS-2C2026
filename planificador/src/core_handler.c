@@ -111,6 +111,9 @@ static void atender_core(t_core* core){
                 procesar_init_job(core, args);
                 break;
             }
+            case SYSCALL_EXIT: {
+                break;
+            }
             case SYSCALL_ALLOC:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int tamanio = *(int*)list_get(args, 1);
@@ -154,7 +157,7 @@ static void atender_core(t_core* core){
                     enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
                 }
-                enviar_op(core->socket, RESPUESTA_OK);
+                enviar_op(core->socket, PLAN_CORE_SYSCALL_OK);
                 break;
             }
             case SYSCALL_LOAD_BATCH:{
@@ -318,6 +321,10 @@ static void procesar_devolucion(t_core* core, t_list* args){
         cambiar_estado_locked(job, JOB_BLOCK);
         hubo_page_fault = true;
     }
+    else if(motivo == MOTIVO_ERROR_ALLOC) {
+        cambiar_estado_locked(job, JOB_EXIT);
+        termino = true;
+    }
     else {
         log_error(loggerPLAN, "## (%u) - Motivo de devolucion desconocido", jid);
         cambiar_estado_locked(job, JOB_READY);
@@ -345,6 +352,7 @@ static void procesar_devolucion(t_core* core, t_list* args){
     if(termino){
         if(motivo == MOTIVO_EXIT_JOB) loguear_fin_job(job, "EXIT");
         else if(motivo == MOTIVO_PAGE_FAULT) loguear_fin_job(job, "ERROR_PAGE_FAULT");
+        else if(motivo == MOTIVO_ERROR_ALLOC) loguear_fin_job(job, "ERROR_ALLOC");
         placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, jid, NULL, -1);
         char* jid_str = string_itoa(job->jid);
         pthread_mutex_lock(&mutex_estados);
@@ -371,9 +379,13 @@ static void procesar_init_job(t_core* core, t_list* args){
     pthread_mutex_unlock(&mutex_estados);
 
     t_job* job = crear_job(path);
-    if (job == NULL) log_error(loggerPLAN, "El Job %u no pudo crear un nuevo Job desde %s", jid, path);
+    if (job == NULL) {
+        log_error(loggerPLAN, "El Job %u no pudo crear un nuevo Job desde %s", jid, path);
+        enviar_op(core->socket, RESPUESTA_ERROR);
+        return;
+    }
     job->cant_syscalls++;
-    enviar_op(core->socket, RESPUESTA_OK); // ES LO QUE NECESITA EL CORE PARA CONTINUAR SU EJECUCION.
+    enviar_op(core->socket, PLAN_CORE_SYSCALL_OK);
 }
 
 static void desconectar_core(t_core* core){

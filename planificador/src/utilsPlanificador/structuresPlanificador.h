@@ -134,7 +134,7 @@ typedef struct Core {
 
 typedef struct Quantum {
     t_core* core;
-    t_job* job;
+    uint32_t jid;
     uint32_t despacho;
 } t_quantum;
 

@@ -1,4 +1,5 @@
 #include "main.h"
+#include "consola.h"
 void* atender_cliente(void* arg) {
     int socket_cliente = *((int*)arg);
     free(arg);
@@ -58,6 +59,15 @@ int main(int argc, char* argv[]) {
     log_info(loggerSTOR, "## Storage iniciando...");
     // 2. Montar / Formatear el Filesystem
     iniciar_filesystem();
+    pthread_t hilo_consola;
+    int error_consola = pthread_create(&hilo_consola, NULL, hilo_consola_storage, NULL);
+    if (error_consola != 0) {
+        log_error(loggerSTOR, "No se pudo iniciar la consola local: %d", error_consola);
+        destruir_filesystem();
+        liberar_config();
+        return 1;
+    }
+    pthread_detach(hilo_consola);
     // 3. Levantar servidor (atiende al Planificador)
     int socketServidor = crearConexionServidor(configSTOR->puerto_escucha);
     log_info(loggerSTOR, "## Servidor escuchando en puerto %s", configSTOR->puerto_escucha);
