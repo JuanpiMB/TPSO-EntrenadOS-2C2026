@@ -8,6 +8,10 @@ void* atender_cliente(void* arg) {
         int cod = recibir_operacion(socket_cliente);
         switch (cod) {
             case HANDSHAKE_PLANIFICADOR: {
+                int size_hs;
+                void* buf_hs = recibir_buffer(&size_hs, socket_cliente);
+                free(buf_hs);
+
                 t_paquete* resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
