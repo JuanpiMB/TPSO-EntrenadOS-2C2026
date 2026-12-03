@@ -28,10 +28,10 @@ static t_resultado_syscall esperar_ok(int socketPlan, char* syscall, uint32_t ji
     int op = esperar_respuesta_plan(socketPlan, &buf);
     free(buf);
  
-  if (op == PLAN_CORE_SYSCALL_OK)
-     return SYSCALL_CONTINUA;
+    if (op == PLAN_CORE_SYSCALL_OK)
+        return SYSCALL_CONTINUA;
  
- log_warning(logger, "## JID: %u - %s: el Job ya no continúa en este Core", jid, syscall);
+    log_warning(logger, "## JID: %u - %s: el Job ya no continúa en este Core", jid, syscall);
     return SYSCALL_JOB_FINALIZADO;
 }
  
@@ -119,20 +119,21 @@ static t_resultado_syscall syscall_memoria_bloqueante(int socketPlan, int socket
     // Se traduce TODO antes de devolver el job si falla  Page Fault.
     t_list* pares;
     if (!mmu_traducir_rango(socketPlaca, jid, dir_logica, tamanio, &pares, pagina_fault))
-     return SYSCALL_PAGE_FAULT;
+      return SYSCALL_PAGE_FAULT;
  
     t_paquete* p = crear_paquete(syscall);
     agregar_a_paquete(p, &jid, sizeof(uint32_t));
-    if (nombre != NULL)
-     agregar_a_paquete(p, nombre, strlen(nombre) + 1);
+    if (nombre != NULL){
+        agregar_a_paquete(p, nombre, strlen(nombre) + 1);
+    }
     agregar_a_paquete(p, &tamanio, sizeof(uint32_t));
  
     int cant_pares = list_size(pares);
     agregar_a_paquete(p, &cant_pares, sizeof(int));
     for (int i = 0; i < cant_pares; i++) {
-    t_par_fisico* par = list_get(pares, i);
-    agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
-    agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
+        t_par_fisico* par = list_get(pares, i);
+        agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
+        agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
     }
     enviar_paquete(p, socketPlan);
     eliminar_paquete(p);
