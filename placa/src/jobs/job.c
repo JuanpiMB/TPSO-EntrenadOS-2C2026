@@ -59,23 +59,30 @@ static t_list* cargar_instrucciones(const char* nombre_archivo) {
 
 uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {    
     if(path_pseudocodigo == NULL){
+        log_error(loggerPLACA, "## JID: %u - Path de pseudocodigo NULL", jid);
         return -1;
     }
     
     
     t_list* instrucciones = cargar_instrucciones(path_pseudocodigo);
     if (instrucciones == NULL){        
-         return -1;
-        }
+        log_error(loggerPLACA, "## JID: %u - No se pudo abrir pseudocódigo: %s", jid, path_pseudocodigo);
+        return -1;
+    }
     
     pthread_mutex_lock(&mutex_jobs);
     if (buscar_job_sin_lock(jid) != NULL) {          // JID repetido
         pthread_mutex_unlock(&mutex_jobs);
+        log_error(loggerPLACA, "## JID: %u - JID duplicado", jid);
         list_destroy_and_destroy_elements(instrucciones, free);
         return -1;
     }
 
     t_job* job = malloc(sizeof(t_job));
+    if (job == NULL) {
+        list_destroy_and_destroy_elements(instrucciones, free);
+        return -1;
+    }
 
     job->jid = jid;
     job->path_pseudocodigo = strdup(path_pseudocodigo);
@@ -84,6 +91,7 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
     job->instrucciones = instrucciones;
     job->asignaciones = list_create();
     pthread_mutex_init(&job->mutex_tabla, NULL);
+
     list_add(jobs, job);
     pthread_mutex_unlock(&mutex_jobs);
     return jid;

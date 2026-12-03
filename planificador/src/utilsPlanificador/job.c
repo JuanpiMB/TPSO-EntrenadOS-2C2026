@@ -33,7 +33,7 @@ void cambiar_estado_locked(t_job* job, t_estado_job nuevo){
         job->tiempo_espera_ready += tiempo_diferencia;
     }
 
-    log_info(loggerPLAN, "## <%u> Pasa del estado %s al estado %s", job->jid, estado_str(job->estado), estado_str(nuevo));
+    log_info(loggerPLAN, "## (%u) Pasa del estado %s al estado %s", job->jid, estado_str(job->estado), estado_str(nuevo));
 
     list_remove_element(colas[job->estado], job);  
     list_add(colas[nuevo], job);       
@@ -92,6 +92,7 @@ t_job* crear_job(char* path){
     job->path = strdup(path);
     job->estimacion_prox_rafaga = configPLAN->estimacion_inicial;
     job->tiempo_inicio = job->ultimo_cambio_estado = ahora_ms();
+    job->asignaciones_memoria = list_create();
 
     if (!placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, -1)) {
         log_warning(loggerPLAN, "Error al crear el job de job id %u", job->jid);

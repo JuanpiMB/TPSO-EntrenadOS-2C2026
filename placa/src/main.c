@@ -77,7 +77,7 @@ void* atender_cliente(void* arg) {
         uint32_t jid = 0;
  
         switch (cod) {
-            case HANDSHAKE_PLANIFICADOR:
+            case HANDSHAKE_PLANIFICADOR:{
                 valores = recibir_paquete(socket_cliente);
                 list_destroy_and_destroy_elements(valores, free); 
                 
@@ -86,18 +86,18 @@ void* atender_cliente(void* arg) {
                 eliminar_paquete(resp);
                 log_info(loggerPLACA, "## Módulo: Planificador");
                 break;
-    
-            case HANDSHAKE_CORE:
+            }
+            case HANDSHAKE_CORE:{
                 valores = recibir_paquete(socket_cliente);
                 list_destroy_and_destroy_elements(valores, free);
                 resp = crear_paquete(HANDSHAKE_OK);
+                agregar_a_paquete(resp, &configPLACA->tam_pagina, sizeof(int));
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
-                log_info(loggerPLACA, "## Módulo: Core");
+                log_info(loggerPLACA, "## Módulo: Core (Tam Pagina ENVIADO: %d)", configPLACA->tam_pagina);
                 break;
-
-            case PLAN_PLACA_CREAR_JOB:
-                
+            }
+            case PLAN_PLACA_CREAR_JOB:{
                 valores = recibir_paquete(socket_cliente);
                 
                 jid = *(uint32_t*) list_get(valores, 0);
@@ -105,7 +105,7 @@ void* atender_cliente(void* arg) {
                 
                 uint32_t jidref = crear_job(jid,path);
                 
-                list_destroy_and_destroy_elements(valores, free);
+                free(valores);
                 if(jidref!=-1){
                     log_info(loggerPLACA, "## JID: %d - Job Creado",jidref);
                     resp=crear_paquete(PLACA_PLAN_RESPUESTA_OK);
@@ -117,7 +117,7 @@ void* atender_cliente(void* arg) {
                 
                 responder(socket_cliente, resp);              
                 break;
-            
+            }
             case PLAN_PLACA_FINALIZAR_JOB:{
                 valores = recibir_paquete(socket_cliente);
                 jid = *(uint32_t*) list_get(valores, 0);
@@ -127,8 +127,7 @@ void* atender_cliente(void* arg) {
                 responder(socket_cliente, crear_paquete(PLACA_PLAN_RESPUESTA_OK));
                 break;
             }
-
-            case CORE_PLACA_FETCH: {
+            case CORE_PLACA_FETCH:{
                 valores = recibir_paquete(socket_cliente);
                 jid = *(uint32_t*) list_get(valores, 0);
                 uint32_t pc  = *(uint32_t*) list_get(valores, 1);
@@ -147,8 +146,7 @@ void* atender_cliente(void* arg) {
                 }
                 responder(socket_cliente, resp);
                 break;
-            }
-                                    
+            }            
             case PLAN_PLACA_ASIGNAR_ESPACIO:{                
                 valores = recibir_paquete(socket_cliente);                
                 jid = *(uint32_t*) list_get(valores, 0);
@@ -203,14 +201,12 @@ void* atender_cliente(void* arg) {
                 responder(socket_cliente,resp);
                 break;
             }
-
             case CORE_PLACA_OBTENER_MARCO:{ 
                 valores = recibir_paquete(socket_cliente);
                 jid    = *(uint32_t*) list_get(valores, 0);
                 uint32_t pagina = *(uint32_t*) list_get(valores, 1);
                 list_destroy_and_destroy_elements(valores, free);     
                 int32_t marco = obtener_marco(jid, pagina);
-
                 
                 if (marco >= 0) {
                     resp = crear_paquete(PLACA_CORE_MARCO);
@@ -225,18 +221,17 @@ void* atender_cliente(void* arg) {
             case CORE_PLACA_DESLOCK_PAGINAS:
             case PLAN_PLACA_DESLOCK_PAGINAS:{                
                 valores = recibir_paquete(socket_cliente);
+                if(valores == NULL || list_is_empty(valores)){
+                    if(valores != NULL) list_destroy(valores);
+                    break;
+                }
                 jid = *(uint32_t*) list_get(valores, 0);
                 list_destroy_and_destroy_elements(valores, free);
                 deslockear_paginas(jid);
                 
-                
-                if(cod == PLAN_PLACA_DESLOCK_PAGINAS){
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
-                }
-                else{
-                    resp = crear_paquete(PLACA_CORE_RESPUESTA_OK);
-                }                
-                responder(socket_cliente,resp);
+                resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                responder(socket_cliente, resp);
+
                 break;
             }
 
