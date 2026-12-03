@@ -145,6 +145,21 @@ typedef struct Quantum {
     uint32_t despacho;
 } t_quantum;
 
+typedef struct PeticionStorage {
+    op_code op;
+    char* nombre_archivo;//solo para loader; labeler y logger NULL
+    uint32_t jid;
+    uint32_t tamano_total;
+    t_list* tramos;
+} t_peticion_storage;
+
+typedef struct colaPeticionStorage {
+    t_queue* cola;
+    sem_t sem_peticion;
+    pthread_mutex_t mutex_peticion;
+} t_cola_peticion_storage;
+
+
 // Variables globales
 extern t_log* logger_debug; // Logger para debug.
 extern t_dictionary* diccionario_job;
@@ -152,10 +167,11 @@ extern t_list* lista_cores; // Lista de CPUs conectadas al planificador.
 extern t_storage* storage; // Estructura para la conexión con storage.
 extern t_placa* placa; // Estructura para la conexión con placa.
 extern int proximo_jid; // Variable para asignar el próximo JID disponible.
-extern t_list* colas[5]; //Lista de colas
+extern t_list* colas[5]; //Lista de colas de estados
 extern t_cola_servicio cola_loader; //Cola del servicio loader
 extern t_cola_servicio cola_labeler; //Cola del servicio labeler
 extern t_cola_servicio cola_logger; //Cola del servicio logger
+extern t_cola_peticion_storage cola_storage; //Cola de peticiones de storage
 
 //semaforos
 extern sem_t sem_planificador_listo; //semaforo para indicar que el planificador corto plazo leyo el algoritmo de planificacion y esta listo

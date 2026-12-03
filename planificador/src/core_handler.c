@@ -214,20 +214,24 @@ static void atender_core(t_core* core){
                 uint32_t tamano = *(uint32_t*)list_get(args, 2);
                 int cant_tramos = *(int*)list_get(args, 3);
 
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
+                    pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     free(nombre_archivo);
                     break;
                 }
+                job_recibido->cant_syscalls++;
+                pthread_mutex_unlock(&mutex_estados);
 
-                t_list* tramos = leer_tramos(args, 4, cant_tramos);//liberar cada tramo al terminar el servicio
+                t_list* tramos = leer_tramos(args, 4, cant_tramos); // liberar cada tramo al terminar el servicio
                 
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: LOAD_BATCH", job_id);
 
                 t_servicio* servicio_load = malloc(sizeof(t_servicio));
                 servicio_load->jid = job_id;
-                servicio_load->nombre_archivo = nombre_archivo;//liberar una vez que termina el servicio
+                servicio_load->nombre_archivo = nombre_archivo; // liberar una vez que termina el servicio
                 servicio_load->tamano_total = tamano;
                 servicio_load->tramos = tramos;
 
@@ -240,16 +244,19 @@ static void atender_core(t_core* core){
                 uint32_t tamano = *(uint32_t*)list_get(args, 1);
                 int cant_tramos = *(int*)list_get(args, 2);
 
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
+                    pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     break;
                 }
+                job_recibido->cant_syscalls++;
+                pthread_mutex_unlock(&mutex_estados);
 
-                t_list* tramos = leer_tramos(args, 3, cant_tramos);//liberar cada tramo al terminar el servicio
+                t_list* tramos = leer_tramos(args, 3, cant_tramos); // liberar cada tramo al terminar el servicio
 
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: LABEL", job_id);
-                job_recibido->cant_syscalls++;
 
                 t_servicio* servicio_label = malloc(sizeof(t_servicio));
                 servicio_label->jid = job_id;
@@ -266,13 +273,17 @@ static void atender_core(t_core* core){
                 uint32_t tamano = *(uint32_t*)list_get(args, 1);
                 int cant_tramos = *(int*)list_get(args, 2);
 
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
+                    pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     break;
                 }
+                job_recibido->cant_syscalls++;
+                pthread_mutex_unlock(&mutex_estados);
 
-                t_list* tramos = leer_tramos(args, 3, cant_tramos);//liberar cada tramo al terminar el servicio
+                t_list* tramos = leer_tramos(args, 3, cant_tramos); // liberar cada tramo al terminar el servicio
 
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: REPORT", job_id);
 
@@ -290,16 +301,20 @@ static void atender_core(t_core* core){
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 char* nombre_checkpoint = (char*)list_get(args, 1);
                 uint32_t tamano = *(uint32_t*)list_get(args, 2);
+                (void)tamano;
                 int cant_tramos = *(int*)list_get(args, 3);
 
-                
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
+                    pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     break;
                 }
+                job_recibido->cant_syscalls++;
+                pthread_mutex_unlock(&mutex_estados);
 
-                t_list* tramos = leer_tramos(args, 4, cant_tramos);//liberar cada tramo al terminar el servicio
+                t_list* tramos = leer_tramos(args, 4, cant_tramos);
 
                 if (!enviar_operacion_checkpoint_storage(PLAN_STOR_GUARDAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado guardar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
@@ -315,15 +330,20 @@ static void atender_core(t_core* core){
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 char* nombre_checkpoint = (char*)list_get(args, 1);
                 uint32_t tamano = *(uint32_t*)list_get(args, 2);
+                (void)tamano;
                 int cant_tramos = *(int*)list_get(args, 3);
 
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
+                    pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     break;
                 }
+                job_recibido->cant_syscalls++;
+                pthread_mutex_unlock(&mutex_estados);
 
-                t_list* tramos = leer_tramos(args, 4, cant_tramos);//liberar cada tramo al terminar el servicio
+                t_list* tramos = leer_tramos(args, 4, cant_tramos);
 
                 if (!enviar_operacion_checkpoint_storage(PLAN_STOR_CARGAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado cargar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
@@ -339,11 +359,15 @@ static void atender_core(t_core* core){
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 char* nombre_checkpoint = (char*)list_get(args, 1);
 
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
+                    pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     break;
                 }
+                job_recibido->cant_syscalls++;
+                pthread_mutex_unlock(&mutex_estados);
 
                 if (!enviar_eliminar_checkpoint_storage(nombre_checkpoint, job_id)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado borrar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
@@ -505,7 +529,6 @@ static void procesar_init_job(t_core* core, t_list* args){
         enviar_op(core->socket, RESPUESTA_ERROR);
         return;
     }
-    job->cant_syscalls++;
     enviar_op(core->socket, PLAN_CORE_SYSCALL_OK);
 }
 
@@ -521,7 +544,7 @@ static void desconectar_core(t_core* core){
         actualizar_estimacion(core->job_actual);
         jid_a_deslockear = core->job_actual->jid;
         cambiar_estado_locked(core->job_actual, JOB_READY); // llevamos el job a ready
-        core->job_actual == NULL;
+        core->job_actual = NULL;
         core->ocupado = false;
         volver_a_ready = true;
     }
