@@ -15,8 +15,10 @@ void* atender_cliente(void* arg) {
         }
         switch (cod) {
             case HANDSHAKE_PLANIFICADOR: {
-                t_list* valores = recibir_paquete(socket_cliente);                
-                list_destroy_and_destroy_elements(valores, free);
+                int size_hs;
+                void* buf_hs = recibir_buffer(&size_hs, socket_cliente);
+                free(buf_hs);
+
                 t_paquete* resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
