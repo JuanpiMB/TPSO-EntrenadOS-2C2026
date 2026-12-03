@@ -1,17 +1,17 @@
 #include "servicios.h"
 
-void encolar_servicio(t_cola_servicio* cola_servicio, t_servicio* servicio){
-    pthread_mutex_lock(&(cola_servicio->mutex_servicio));
+void encolar_servicio(t_cola_bloqueante* cola_servicio, t_servicio* servicio){
+    pthread_mutex_lock(&(cola_servicio->mutex_cola));
     queue_push(cola_servicio->cola, servicio);
-    pthread_mutex_unlock(&(cola_servicio->mutex_servicio));
-    sem_post(&(cola_servicio->sem_servicio));
+    pthread_mutex_unlock(&(cola_servicio->mutex_cola));
+    sem_post(&(cola_servicio->sem_cola));
 }
 
-t_servicio* desencolar_servicio(t_cola_servicio* cola_servicio){
-    sem_wait(&(cola_servicio->sem_servicio));
-    pthread_mutex_lock(&(cola_servicio->mutex_servicio));
+t_servicio* desencolar_servicio(t_cola_bloqueante* cola_servicio){
+    sem_wait(&(cola_servicio->sem_cola));
+    pthread_mutex_lock(&(cola_servicio->mutex_cola));
     t_servicio* servicio_retorno = queue_pop(cola_servicio->cola);
-    pthread_mutex_unlock(&(cola_servicio->mutex_servicio));
+    pthread_mutex_unlock(&(cola_servicio->mutex_cola));
     return servicio_retorno;
 }
 
@@ -68,11 +68,7 @@ static void finalizar_servicio(t_servicio* servicio, const char* nombre_servicio
         sem_post(&sem_ready);
     }
 
-    if(servicio->nombre_archivo != NULL){
-        free(servicio->nombre_archivo);
-    }
-    list_destroy_and_destroy_elements(servicio->tramos, free);
-    free(servicio);
+    destructor_cola(servicio);
 }
 
 

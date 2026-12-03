@@ -122,11 +122,11 @@ typedef struct Servicio {
     t_list* tramos;
 } t_servicio;
 
-typedef struct colaServicio {
+typedef struct colaBloqueante {
     t_queue* cola;
-    sem_t sem_servicio;
-    pthread_mutex_t mutex_servicio;
-} t_cola_servicio;
+    sem_t sem_cola;
+    pthread_mutex_t mutex_cola;
+} t_cola_bloqueante;
 
 typedef struct Core {
     int socket; // aca recibe las devoluciones y syscalls
@@ -152,12 +152,6 @@ typedef struct PeticionStorage {
     uint32_t tamano_total;
     t_list* tramos;
 } t_peticion_storage;
-
-typedef struct colaPeticionStorage {
-    t_queue* cola;
-    sem_t sem_peticion;
-    pthread_mutex_t mutex_peticion;
-} t_cola_peticion_storage;
 
 
 // Variables globales

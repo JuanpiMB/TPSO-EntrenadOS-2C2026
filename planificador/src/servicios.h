@@ -5,6 +5,7 @@
 #include <utilsPlanificador/job.h>
 #include <planificador.h>
 #include <readline/readline.h>
+#include <utilsPlanificador/manejoColas.h>
 
 
 void encolar_servicio(t_cola_servicio* cola_servicio, t_servicio* servicio);
