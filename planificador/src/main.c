@@ -136,11 +136,10 @@ int main(int argc, char* argv[]){
         return 1;
     }
 
-    t_job* job = crear_job(argv[2]);
-    if (job == NULL){
-        log_error(loggerPLAN, "Error al crear el job");
-        return -1;
-    }
+    int socketServidor = crearConexionServidor(configPLAN->puerto_escucha);
+    log_info(loggerPLAN, "## Servidor escuchando en puerto: %s", configPLAN->puerto_escucha);
+
+    
     
     pthread_t hilo_largo, hilo_corto;
     pthread_create(&hilo_largo, NULL, hilo_largo_plazo, NULL);
@@ -158,11 +157,22 @@ int main(int argc, char* argv[]){
     pthread_detach(hilo_lbl);
     pthread_detach(hilo_log);
 
-    int socketServidor = crearConexionServidor(configPLAN->puerto_escucha);
-    log_info(loggerPLAN, "## Servidor escuchando en puerto: %s", configPLAN->puerto_escucha);
+    printf("argc=%d, path=%s\n", argc, argv[2]);
+    fflush(stdout);
+    t_job* job = crear_job(argv[2]);
+    
+    if (job == NULL){
+        log_error(loggerPLAN, "Error al crear el job");
+        return -1;
+    }
     
     while(1){
         int cliente = esperarCliente(socketServidor);
+        if (cliente == -1) {
+            log_error(loggerPLAN, "Error al aceptar cliente");
+            continue;
+        }
+
         int* clientePtr = malloc(sizeof(clientePtr));
         *clientePtr = cliente;
 

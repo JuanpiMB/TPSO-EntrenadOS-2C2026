@@ -62,7 +62,12 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
         return -1;
     }
     
+    
     t_list* instrucciones = cargar_instrucciones(path_pseudocodigo);
+    if (instrucciones == NULL){        
+         return -1;
+        }
+    
     pthread_mutex_lock(&mutex_jobs);
     if (buscar_job_sin_lock(jid) != NULL) {          // JID repetido
         pthread_mutex_unlock(&mutex_jobs);
@@ -126,9 +131,10 @@ void finalizar_job(uint32_t jid) {
         return;
     }
     
+    list_destroy_and_destroy_elements(job->asignaciones, free);
     list_remove(jobs, index_a_eliminar);
+    
     pthread_mutex_unlock(&mutex_jobs);
-
     pthread_mutex_lock(&job->mutex_tabla);
 
     
@@ -185,18 +191,28 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
         job->tabla_paginas[idx].uso           = false;
         job->tabla_paginas[idx].modificado    = false;
         job->tabla_paginas[idx].lockeada      = false;
+        job->tabla_paginas[idx].asignada      = true;
         job->tabla_paginas[idx].ultimo_uso    = 0;
     }
     job->cantidad_paginas = total_paginas;
+
+    t_asignacion* a = malloc(sizeof(t_asignacion));
+    a->pag_inicio   = pagina_inicio;
+    a->cant_paginas = cant_paginas_nuevas;
+    a->tamanio      = tamanio;
+    list_add(job->asignaciones, a);
 
     pthread_mutex_unlock(&job->mutex_tabla);
 
     return (int32_t)(pagina_inicio * configPLACA->tam_pagina);
 }
 
-bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {
+bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {             
     t_job* job = buscar_job(jid);
-    if (job == NULL) return false;
+    if (job == NULL){
+        log_warning(loggerPLACA, "FREE: el JID %u no existe (dir lógica %u)", jid, direccion_logica);
+        return false;
+    }
     uint32_t pag_ini = direccion_logica / configPLACA->tam_pagina;
 
     pthread_mutex_lock(&job->mutex_tabla);
@@ -209,6 +225,7 @@ bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {
     }
 
     if (!a) { 
+        log_warning(loggerPLACA,"FREE: JID %u - no hay asignación que empiece en la página %u (dir lógica %u). Asignaciones existentes: %d",jid, pag_ini, direccion_logica, list_size(job->asignaciones));
         pthread_mutex_unlock(&job->mutex_tabla); return false; 
     }
 
@@ -236,7 +253,7 @@ int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina) {
 
     pthread_mutex_lock(&job->mutex_tabla);
 
-    if (numero_pagina >= job->cantidad_paginas) {
+    if (numero_pagina >= job->cantidad_paginas || !job->tabla_paginas[numero_pagina].asignada) {
         pthread_mutex_unlock(&job->mutex_tabla);
         return -1;
     }
@@ -275,7 +292,7 @@ uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
     free(contenido);
 
     pthread_mutex_lock(&job->mutex_tabla);
-    if (nro_pagina < job->cantidad_paginas && buscar_job(jid)) {
+    if (nro_pagina < job->cantidad_paginas && job->tabla_paginas[nro_pagina].asignada) {
         t_entrada_pagina* entrada = &job->tabla_paginas[nro_pagina];
         entrada->numero_marco = marco;
         entrada->presente     = true;
@@ -284,6 +301,8 @@ uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
         entrada->ultimo_uso   = proximo_acceso();
     }
     else{
+        pthread_mutex_unlock(&job->mutex_tabla);
+        liberar_marco(marco);
         return -1;
     }
     pthread_mutex_unlock(&job->mutex_tabla);
@@ -308,7 +327,7 @@ void deslockear_paginas(uint32_t jid) {
     }
     pthread_mutex_unlock(&job->mutex_tabla);
 
-    log_info(loggerPLACA, "## (%u) - Deslockeo de páginas", jid);
+    //log_info(loggerPLACA, "## (%u) - Deslockeo de páginas", jid);
 }
 
 
@@ -452,4 +471,42 @@ static bool elegir_victima_clock(t_job** job_v, uint32_t* pag_v) {
 
     free(duenios);
     return encontrada;
+}
+
+
+uint32_t cantidad_marcos_lockeados(void) {
+    uint32_t n = 0;
+    pthread_mutex_lock(&mutex_jobs);
+    for (int j = 0; j < list_size(jobs); j++) {
+        t_job* job = list_get(jobs, j);
+        pthread_mutex_lock(&job->mutex_tabla);
+        for (uint32_t i = 0; i < job->cantidad_paginas; i++)
+            if (job->tabla_paginas[i].presente && job->tabla_paginas[i].lockeada) n++;
+        pthread_mutex_unlock(&job->mutex_tabla);
+    }
+    pthread_mutex_unlock(&mutex_jobs);
+    return n;
+}
+
+uint32_t cantidad_jobs(void) {
+    pthread_mutex_lock(&mutex_jobs);
+    uint32_t n = list_size(jobs);
+    pthread_mutex_unlock(&mutex_jobs);
+    return n;
+}
+
+void listar_jobs(void) {
+    pthread_mutex_lock(&mutex_jobs);
+    for (int j = 0; j < list_size(jobs); j++) {
+        t_job* job = list_get(jobs, j);
+        pthread_mutex_lock(&job->mutex_tabla);
+        uint32_t res = 0, tot = 0;
+        for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
+            if (job->tabla_paginas[i].presente) res++;
+            if (job->tabla_paginas[i].asignada) tot++;
+        }
+        printf("JID: %u | Residentes: %u | Totales: %u\n", job->jid, res, tot);
+        pthread_mutex_unlock(&job->mutex_tabla);
+    }
+    pthread_mutex_unlock(&mutex_jobs);
 }

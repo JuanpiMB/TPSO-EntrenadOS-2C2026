@@ -5,16 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
  
-static bool interrupcion_pendiente = false;
- 
-bool consumir_interrupcion_pendiente(void) {
-    bool hubo = interrupcion_pendiente;
-    interrupcion_pendiente = false;
-    return hubo;
-}
- 
-// Espera la respuesta del Planificador a una syscall no bloqueante
-// Si mientras esperamos llega una interrupcion, NO es la respuesta: se guarda para el checkinterrupt y se sigue esperando. devuelve el op_code (o -1 si se cayó la conexión).
+// Espera la respuesta del Planificador a una syscall no bloqueante.
 static int esperar_respuesta_plan(int socketPlan, void** buf_out) {
     while (true) {
         int op = recibir_operacion(socketPlan);
@@ -25,12 +16,6 @@ static int esperar_respuesta_plan(int socketPlan, void** buf_out) {
  
         int size;
         void* buf = recibir_buffer(&size, socketPlan);
- 
-        if (op == PLAN_CORE_INTERRUPCION) {
-         free(buf);
-         interrupcion_pendiente = true;
-            continue;
-        }
  
         *buf_out = buf;
         return op;
@@ -43,10 +28,10 @@ static t_resultado_syscall esperar_ok(int socketPlan, char* syscall, uint32_t ji
     int op = esperar_respuesta_plan(socketPlan, &buf);
     free(buf);
  
-  if (op == PLAN_CORE_SYSCALL_OK)
-     return SYSCALL_CONTINUA;
+    if (op == PLAN_CORE_SYSCALL_OK)
+        return SYSCALL_CONTINUA;
  
- log_warning(logger, "## JID: %u - %s: el Job ya no continúa en este Core", jid, syscall);
+    log_warning(logger, "## JID: %u - %s: el Job ya no continúa en este Core", jid, syscall);
     return SYSCALL_JOB_FINALIZADO;
 }
  
@@ -69,7 +54,17 @@ t_resultado_syscall syscall_init_job(int socketPlan, char* archivo, uint32_t jid
     enviar_paquete(p, socketPlan);
     eliminar_paquete(p);
  
-    return esperar_ok(socketPlan, "INIT_JOB", jid, logger);
+    void* buf;
+    int op = esperar_respuesta_plan(socketPlan, &buf);
+    free(buf);
+    if (op == PLAN_CORE_SYSCALL_OK) return SYSCALL_CONTINUA;
+    if (op == RESPUESTA_ERROR) {
+        log_warning(logger, "## JID: %u - INIT_JOB: no se pudo crear %s", jid, archivo);
+        return SYSCALL_CONTINUA;
+    }
+
+    log_warning(logger, "## JID: %u - INIT_JOB: respuesta inesperada del Planificador (%d)", jid, op);
+    return SYSCALL_JOB_FINALIZADO;
 }
  
 t_resultado_syscall syscall_alloc(int socketPlan, t_registros_core* regs, char* reg_dir, char* tamanio_str, uint32_t jid, t_log* logger) {
@@ -94,9 +89,10 @@ t_resultado_syscall syscall_alloc(int socketPlan, t_registros_core* regs, char* 
     return SYSCALL_CONTINUA;
     }
  
-  free(buf);
-  log_warning(logger, "## JID: %u - ALLOC: el Job fue finalizado por el Planificador", jid);
-    return SYSCALL_JOB_FINALIZADO;
+    free(buf);
+    log_warning(logger, "## JID: %u - ALLOC: el Job no pudo reservar memoria", jid);
+    devolver_job(socketPlan, regs, jid, MOTIVO_ERROR_ALLOC);
+    return SYSCALL_JOB_DEVUELTO;
 }
  
 t_resultado_syscall syscall_free(int socketPlan, t_registros_core* regs, char* reg_dir, uint32_t jid, t_log* logger) {
@@ -123,20 +119,21 @@ static t_resultado_syscall syscall_memoria_bloqueante(int socketPlan, int socket
     // Se traduce TODO antes de devolver el job si falla  Page Fault.
     t_list* pares;
     if (!mmu_traducir_rango(socketPlaca, jid, dir_logica, tamanio, &pares, pagina_fault))
-     return SYSCALL_PAGE_FAULT;
+      return SYSCALL_PAGE_FAULT;
  
     t_paquete* p = crear_paquete(syscall);
     agregar_a_paquete(p, &jid, sizeof(uint32_t));
-    if (nombre != NULL)
-     agregar_a_paquete(p, nombre, strlen(nombre) + 1);
+    if (nombre != NULL){
+        agregar_a_paquete(p, nombre, strlen(nombre) + 1);
+    }
     agregar_a_paquete(p, &tamanio, sizeof(uint32_t));
  
     int cant_pares = list_size(pares);
     agregar_a_paquete(p, &cant_pares, sizeof(int));
     for (int i = 0; i < cant_pares; i++) {
-    t_par_fisico* par = list_get(pares, i);
-    agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
-    agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
+        t_par_fisico* par = list_get(pares, i);
+        agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
+        agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
     }
     enviar_paquete(p, socketPlan);
     eliminar_paquete(p);

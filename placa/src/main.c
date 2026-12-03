@@ -1,6 +1,8 @@
 #include "main.h"
+#include <strings.h>
  
 void* atender_cliente(void* arg);
+static void* consola(void* arg);
  
 int main(int argc, char* argv[]) {
     if (argc < 2) {
@@ -12,23 +14,29 @@ int main(int argc, char* argv[]) {
     iniciar_config(argv[1]);
     log_info(loggerPLACA, "## Placa iniciando...");
 
+
+    // 2. Iniciar RAM    
+    inicializar_memoria(configPLACA->tam_memoria, configPLACA->tam_pagina);
+    
+    inicializar_offload(configPLACA->path_offload, configPLACA->tam_offload, configPLACA->tam_pagina, configPLACA->retardo_offload);
+    inicializar_jobs();
+
  
-    // 2. Levantar servidor (atiende Planificador y Cores)
+    // 3. Levantar servidor (atiende Planificador y Cores)
     int socketServidor = crearConexionServidor(configPLACA->puerto_escucha);
     log_info(loggerPLACA, "## Servidor escuchando en puerto %s", configPLACA->puerto_escucha);
 
 
-    // 3. Iniciar RAM
-    
-    inicializar_memoria(configPLACA->tam_memoria, configPLACA->tam_pagina);
-    inicializar_offload(configPLACA->path_offload, configPLACA->tam_offload, configPLACA->tam_pagina, configPLACA->retardo_offload);
-    inicializar_jobs();
-
+    pthread_t hilo_consola;
+    pthread_create(&hilo_consola, NULL, consola, NULL);
+    pthread_detach(hilo_consola);
 
     // 4. Aceptar conexiones
     while (1) {
+        
         int cliente = esperarCliente(socketServidor);
-        int* clientePtr = malloc(sizeof(int));
+        
+        int* clientePtr = malloc(sizeof(int));        
         *clientePtr = cliente;
  
         pthread_t hilo;
@@ -63,6 +71,7 @@ void* atender_cliente(void* arg) {
             log_info(loggerPLACA, "Cliente desconectado del socket %d", socket_cliente);
             break;
         }
+        
         t_list* valores = NULL;
         t_paquete* resp = NULL;
         uint32_t jid = 0;
@@ -70,21 +79,21 @@ void* atender_cliente(void* arg) {
         switch (cod) {
             case HANDSHAKE_PLANIFICADOR:{
                 valores = recibir_paquete(socket_cliente);
-                free(valores); 
+                list_destroy_and_destroy_elements(valores, free); 
                 
                 resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
-                log_info(loggerPLACA, "## Módulo: Planificador conectado");
+                log_info(loggerPLACA, "## Módulo: Planificador");
                 break;
             }
             case HANDSHAKE_CORE:{
                 valores = recibir_paquete(socket_cliente);
-                free(valores);
+                list_destroy_and_destroy_elements(valores, free);
                 resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
-                log_info(loggerPLACA, "## Módulo: Core conectado");
+                log_info(loggerPLACA, "## Módulo: Core");
                 break;
             }
             case PLAN_PLACA_CREAR_JOB:{
@@ -111,7 +120,7 @@ void* atender_cliente(void* arg) {
             case PLAN_PLACA_FINALIZAR_JOB:{
                 valores = recibir_paquete(socket_cliente);
                 jid = *(uint32_t*) list_get(valores, 0);
-                free(valores);
+                list_destroy_and_destroy_elements(valores, free);
 
                 finalizar_job(jid);
                 responder(socket_cliente, crear_paquete(PLACA_PLAN_RESPUESTA_OK));
@@ -121,13 +130,13 @@ void* atender_cliente(void* arg) {
                 valores = recibir_paquete(socket_cliente);
                 jid = *(uint32_t*) list_get(valores, 0);
                 uint32_t pc  = *(uint32_t*) list_get(valores, 1);
-                free(valores);
+                list_destroy_and_destroy_elements(valores, free);
 
                 char* instr = obtener_instruccion(jid, pc);
 
                 if (instr != NULL) {
-                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s",
-                            jid, pc, instr);
+                    log_info(loggerPLACA, "## JID: %u - Obtener instrucción: %u - Instrucción: %s", jid, pc, instr);
+
                     resp = crear_paquete(PLACA_CORE_INSTRUCCION);
                     agregar_a_paquete(resp, instr, strlen(instr) + 1);
                     free(instr);
@@ -141,7 +150,7 @@ void* atender_cliente(void* arg) {
                 valores = recibir_paquete(socket_cliente);                
                 jid = *(uint32_t*) list_get(valores, 0);
                 uint32_t tamanio = *(uint32_t*) list_get(valores, 1);                
-                free(valores);
+                list_destroy_and_destroy_elements(valores, free);
 
                 int32_t dir_logica = asignar_espacio(jid, tamanio);
                 
@@ -152,25 +161,41 @@ void* atender_cliente(void* arg) {
                 } else {
                     resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //SE SUPONE QUE FALLA SOLO SI NO HAY ESPACIO EN OFLOAD
                 }
-                enviar_paquete(resp, socket_cliente);
-                
-                eliminar_paquete(resp);
+                responder(socket_cliente,resp);
+                break;   
+            }     
+
+              case PLAN_PLACA_LIBERAR_ESPACIO:{
+                valores = recibir_paquete(socket_cliente);                
+                jid = *(uint32_t*) list_get(valores, 0);
+                uint32_t dir_logica = *(uint32_t*) list_get(valores, 1);                
+                list_destroy_and_destroy_elements(valores, free);
+                if(liberar_espacio(jid, dir_logica)){
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);    
+                    
+                }
+                else{
+                    resp = crear_paquete(PLACA_PLAN_ERROR);                    
+                }
+                responder(socket_cliente,resp);
                 break;
-            }
+            } 
+
             case PLAN_PLACA_CARGAR_PAGINA:{
                 valores = recibir_paquete(socket_cliente);
                 jid = *(uint32_t*) list_get(valores, 0);
                 uint32_t pagina = *(uint32_t*) list_get(valores, 1);
-                free(valores);                  
+                list_destroy_and_destroy_elements(valores, free);                  
                 int32_t marco = cargar_pagina(jid, pagina);
 
                 if(marco != -1){
                     log_info(loggerPLACA, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d", jid, pagina, marco);
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_DATOS);
-                    agregar_a_paquete(resp, &marco, sizeof(int32_t));
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                    //agregar_a_paquete(resp, &marco, sizeof(int32_t));
                 }
                 else{
                     resp = crear_paquete(PLACA_PLAN_SIN_ESPACIO);  //FALLA SI NO HAY ESPACIO O SI EL JOB NO EXISTE
+                    log_warning(loggerPLACA, "## JID: %u - No se pudo cargar pagina", jid);
                 }
                 responder(socket_cliente,resp);
                 break;
@@ -179,7 +204,7 @@ void* atender_cliente(void* arg) {
                 valores = recibir_paquete(socket_cliente);
                 jid    = *(uint32_t*) list_get(valores, 0);
                 uint32_t pagina = *(uint32_t*) list_get(valores, 1);
-                free(valores);        
+                list_destroy_and_destroy_elements(valores, free);     
                 int32_t marco = obtener_marco(jid, pagina);
                 
                 if (marco >= 0) {
@@ -196,7 +221,7 @@ void* atender_cliente(void* arg) {
             case PLAN_PLACA_DESLOCK_PAGINAS:{                
                 valores = recibir_paquete(socket_cliente);
                 jid = *(uint32_t*) list_get(valores, 0);
-                free(valores);        
+                list_destroy_and_destroy_elements(valores, free);
                 deslockear_paginas(jid);
                 
                 
@@ -216,7 +241,7 @@ void* atender_cliente(void* arg) {
                 jid = *(uint32_t*) list_get(valores, 0);
                 uint32_t dir = *(uint32_t*) list_get(valores, 1);
                 uint32_t tam = *(uint32_t*) list_get(valores, 2);
-                free(valores);
+                list_destroy_and_destroy_elements(valores, free);
 
                 void* buffer = malloc(tam);
                 bool ok = leer_datos(jid, dir, tam, buffer);
@@ -242,7 +267,7 @@ void* atender_cliente(void* arg) {
                 void* contenido = list_get(valores, 3);
 
                 bool ok = escribir_datos(jid, dir, tam, contenido);
-                free(valores);
+                list_destroy_and_destroy_elements(valores, free);
 
                 if(cod == PLAN_PLACA_ESCRIBIR){
                     resp = crear_paquete(ok ? PLACA_PLAN_RESPUESTA_OK : PLACA_PLAN_SIN_ESPACIO);
@@ -265,5 +290,30 @@ void* atender_cliente(void* arg) {
     }
     
     close(socket_cliente);
+    return NULL;
+}
+
+static void* consola(void* arg) {
+    char* linea = NULL;
+    size_t cap = 0;
+    while (getline(&linea, &cap, stdin) != -1) {
+        linea[strcspn(linea, "\r\n")] = '\0';
+        if (strcasecmp(linea, "INFO") == 0) {
+            uint32_t libres = cantidad_marcos_libres();
+            uint32_t totales = cantidad_marcos_totales();
+            uint32_t lockeados = cantidad_marcos_lockeados();
+            uint32_t off_ocup, off_tot;
+            offload_info(&off_ocup, &off_tot);
+            printf("Memoria ocupada: %.2f%%\n", 100.0 * (totales - libres) / totales);
+            printf("Offload ocupado: %.2f%%\n", off_tot ? 100.0 * off_ocup / off_tot : 0.0);
+            printf("Frames - Libres: %u | Lockeados: %u | Totales: %u\n", libres, lockeados, totales);
+            printf("Jobs actuales: %u\n", cantidad_jobs());
+        } else if (strcasecmp(linea, "TLS") == 0) {
+            listar_jobs();
+        } else if (linea[0] != '\0') {
+            printf("Comando desconocido. Usar: INFO | TLS\n");
+        }
+    }
+    free(linea);
     return NULL;
 }
