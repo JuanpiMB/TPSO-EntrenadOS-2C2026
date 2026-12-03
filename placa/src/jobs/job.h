@@ -63,6 +63,6 @@ static bool elegir_victima_clock(t_job** job_v, uint32_t* pag_v);
 
 uint32_t cantidad_marcos_lockeados(void);
 uint32_t cantidad_jobs(void);
-void listar_jobs(void)
+void listar_jobs(void);
 
 #endif 

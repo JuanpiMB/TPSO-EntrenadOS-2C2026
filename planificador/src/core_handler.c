@@ -111,6 +111,9 @@ static void atender_core(t_core* core){
                 procesar_init_job(core, args);
                 break;
             }
+            case SYSCALL_EXIT: {
+                break;
+            }
             case SYSCALL_ALLOC:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int tamanio = *(int*)list_get(args, 1);
@@ -154,7 +157,7 @@ static void atender_core(t_core* core){
                     enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
                 }
-                enviar_op(core->socket, RESPUESTA_OK);
+                enviar_op(core->socket, PLAN_CORE_SYSCALL_OK);
                 break;
             }
             case SYSCALL_LOAD_BATCH:{
@@ -235,20 +238,71 @@ static void atender_core(t_core* core){
                 core->cola_servicio_pendiente = &cola_logger;
                 break;
             }
-            case SYSCALL_EXIT: {
+            case SYSCALL_SAVE_CHECKPOINT:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
-     
+                char* nombre_checkpoint = (char*)list_get(args, 1);
+                uint32_t tamano = *(uint32_t*)list_get(args, 2);
+                int cant_tramos = *(int*)list_get(args, 3);
+
+                
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
-                    enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
                 }
-     
-                log_info(loggerPLAN, "## (%u) - Solicitó syscall: EXIT", job_id);
-                job_recibido->cant_syscalls++;
-     
-                enviar_op(core->socket, PLAN_CORE_SYSCALL_OK); 
+
+                t_list* tramos = leer_tramos(args, 4, cant_tramos);//liberar cada tramo al terminar el servicio
+
+                if (!enviar_operacion_checkpoint_storage(PLAN_STOR_GUARDAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
+                    log_warning(loggerPLAN, "El job de id %u ha solicitado guardar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
+                    list_destroy_and_destroy_elements(tramos, free)
+                    break;
+                }
+
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: SAVE CHECKPOINT", job_id);
+                list_destroy_and_destroy_elements(tramos, free);
+                break;
+            }
+            case SYSCALL_LOAD_CHECKPOINT:{
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
+                char* nombre_checkpoint = (char*)list_get(args, 1);
+                uint32_t tamano = *(uint32_t*)list_get(args, 2);
+                int cant_tramos = *(int*)list_get(args, 3);
+
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    break;
+                }
+
+                t_list* tramos = leer_tramos(args, 4, cant_tramos);//liberar cada tramo al terminar el servicio
+
+                if (!enviar_operacion_checkpoint_storage(PLAN_STOR_CARGAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
+                    log_warning(loggerPLAN, "El job de id %u ha solicitado cargar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
+                    list_destroy_and_destroy_elements(tramos, free)
+                    break;
+                }
+
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: LOAD CHECKPOINT", job_id);
+                list_destroy_and_destroy_elements(tramos, free);
+                break;
+            }
+            case SYSCALL_DELETE_CHECKPOINT:{
+                uint32_t job_id = *(uint32_t*)list_get(args, 0);
+                char* nombre_checkpoint = (char*)list_get(args, 1);
+
+                t_job* job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido == NULL){
+                    log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    break;
+                }
+
+                if (!enviar_eliminar_checkpoint_storage(nombre_checkpoint, job_id)){
+                    log_warning(loggerPLAN, "El job de id %u ha solicitado borrar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
+                    break;
+                }
+
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: DELETE CHECKPOINT", job_id);
                 break;
             }
             default: {
@@ -334,6 +388,10 @@ static void procesar_devolucion(t_core* core, t_list* args){
         cambiar_estado_locked(job, JOB_BLOCK);
         hubo_page_fault = true;
     }
+    else if(motivo == MOTIVO_ERROR_ALLOC) {
+        cambiar_estado_locked(job, JOB_EXIT);
+        termino = true;
+    }
     else {
         log_error(loggerPLAN, "## (%u) - Motivo de devolucion desconocido", jid);
         cambiar_estado_locked(job, JOB_READY);
@@ -361,6 +419,7 @@ static void procesar_devolucion(t_core* core, t_list* args){
     if(termino){
         if(motivo == MOTIVO_EXIT_JOB) loguear_fin_job(job, "EXIT");
         else if(motivo == MOTIVO_PAGE_FAULT) loguear_fin_job(job, "ERROR_PAGE_FAULT");
+        else if(motivo == MOTIVO_ERROR_ALLOC) loguear_fin_job(job, "ERROR_ALLOC");
         placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, jid, NULL, -1);
         char* jid_str = string_itoa(job->jid);
         pthread_mutex_lock(&mutex_estados);
@@ -387,9 +446,13 @@ static void procesar_init_job(t_core* core, t_list* args){
     pthread_mutex_unlock(&mutex_estados);
 
     t_job* job = crear_job(path);
-    if (job == NULL) log_error(loggerPLAN, "El Job %u no pudo crear un nuevo Job desde %s", jid, path);
+    if (job == NULL) {
+        log_error(loggerPLAN, "El Job %u no pudo crear un nuevo Job desde %s", jid, path);
+        enviar_op(core->socket, RESPUESTA_ERROR);
+        return;
+    }
     job->cant_syscalls++;
-    enviar_op(core->socket, PLAN_CORE_SYSCALL_OK); // ES LO QUE NECESITA EL CORE PARA CONTINUAR SU EJECUCION.
+    enviar_op(core->socket, PLAN_CORE_SYSCALL_OK);
 }
 
 static void desconectar_core(t_core* core){
@@ -428,4 +491,46 @@ void retornar_direccion_core(int socket, op_code op, uint32_t direccion_retorno)
     agregar_a_paquete(paquete, &direccion_retorno, sizeof(uint32_t));
     enviar_paquete(paquete, socket);
     eliminar_paquete(paquete);
+}
+
+bool enviar_operacion_checkpoint_storage(op_code op, char* nombre_checkpoint, t_list* tramos, uint32_t job_id){
+    pthread_mutex_lock(&mutex_storage);
+    t_paquete* paquete = crear_paquete(op);
+    agregar_a_paquete(paquete, &job_id, sizeof(uint32_t));
+    agregar_a_paquete(paquete, nombre_checkpoint, strlen(nombre_checkpoint) + 1);
+    
+    int cant_tramos = list_size(tramos);
+    agregar_a_paquete(p, &cant_tramos, sizeof(int));
+    for (int i = 0; i < cant_tramos; i++) {
+        t_tramo* tramo = list_get(tramos, i);
+        agregar_a_paquete(paquete, &tramo->direccion_fisica, sizeof(uint32_t));
+        agregar_a_paquete(paquete, &tramo->tamano, sizeof(uint32_t));
+    }
+    
+    enviar_paquete(paquete, storage->socket);
+    eliminar_paquete(paquete);
+
+    int respuesta = recibir_operacion(storage->socket);
+    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(storage->socket), free);
+    if(respuesta != STOR_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "El Storage no confirmó op %d del Job %u", op, job_id);
+    pthread_mutex_unlock(&mutex_storage);
+    
+    return (respuesta == STOR_PLAN_RESPUESTA_OK);
+}
+
+bool enviar_eliminar_checkpoint_storage(char* nombre_checkpoint, uint32_t job_id){
+    pthread_mutex_lock(&mutex_storage);
+    t_paquete* paquete = crear_paquete(PLAN_STOR_ELIMINAR_CHECKPOINT);
+    agregar_a_paquete(paquete, &job_id, sizeof(uint32_t));
+    agregar_a_paquete(paquete, nombre_checkpoint, strlen(nombre_checkpoint) + 1);
+    
+    enviar_paquete(paquete, storage->socket);
+    eliminar_paquete(paquete);
+
+    int respuesta = recibir_operacion(storage->socket);
+    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(storage->socket), free);
+    if(respuesta != STOR_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "El Storage no confirmó op %d del Job %u", PLAN_STOR_ELIMINAR_CHECKPOINT, job_id);
+    pthread_mutex_unlock(&mutex_storage);
+    
+    return (respuesta == STOR_PLAN_RESPUESTA_OK);
 }

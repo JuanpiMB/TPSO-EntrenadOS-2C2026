@@ -134,7 +134,7 @@ typedef struct Core {
 
 typedef struct Quantum {
     t_core* core;
-    t_job* job;
+    uint32_t jid;
     uint32_t despacho;
 } t_quantum;
 
@@ -158,6 +158,7 @@ extern sem_t sem_new; // Semáforo para indicar la cantidad de procesos en NEW
 extern sem_t sem_multiprogramacion;//semaforo que indica los lugares libres para que un job pase de NEW a READY
 extern pthread_mutex_t mutex_estados; // Mutex para proteger el acceso a la lista de estados
 extern pthread_mutex_t mutex_placa; // Mutex para proteger la comunicacion con Placa
+extern pthread_mutex_t mutex_storage; // Mutex para proteger la comunicacion con Storage
 extern pthread_mutex_t mutex_jid; // Mutex para proteger el proximo job id
 
 #endif /* STRUCTURESPLANIFICADOR_H_ */

@@ -11,6 +11,10 @@ void devolver_job(int socketPlan, t_registros_core* regs, uint32_t jid, int moti
 void cargar_contexto(t_registros_core* regs, void* buffer, int* desp);
  
 //espera JID+contexto del plani ejecuta y devuelve
+<<<<<<< HEAD
 void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInterrupt, t_log* logger);
+=======
+void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInt, t_log* logger);
+>>>>>>> placa
  
 #endif /* CICLO_H_ */
