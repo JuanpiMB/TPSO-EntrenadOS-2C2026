@@ -53,6 +53,10 @@ void escribir_registro(t_registros_core* regs, char* nombre, uint32_t valor) {
         return; 
     }
 
+    if (strcmp(nombre, "P0") == 0) {
+    regs->P0 = valor;
+    return;
+    }
 
     if (strcmp(nombre, "P1") == 0) { 
         regs->P1 = valor; 

@@ -118,22 +118,44 @@ static void atender_core(t_core* core){
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int tamanio = *(int*)list_get(args, 1);
                 uint32_t direccion_retorno = 0;
-
+                
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
+                pthread_mutex_unlock(&mutex_estados);
+
                 if (job_recibido == NULL){
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
                 }
 
-                
-                job_recibido->cant_syscalls++;
-
                 if (!placa_solicitar_alloc(job_id, tamanio, &direccion_retorno)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado memoria pero placa no pudo asignarle", job_id);
+                    pthread_mutex_lock(&mutex_estados);
+                    job_recibido = buscar_job_por_id(job_id);
+                    if (job_recibido != NULL) job_recibido->cant_syscalls++;
+                    pthread_mutex_unlock(&mutex_estados);
                     enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
-                }                
+                }
+                
+                pthread_mutex_lock(&mutex_estados);
+                job_recibido = buscar_job_por_id(job_id);
+                if(job_recibido != NULL){
+                    job_recibido->cant_syscalls++;
+
+                    t_asignacion_plan* asig = malloc(sizeof(t_asignacion_plan));
+                    asig->direccion = direccion_retorno;
+                    asig->tamanio = (uint32_t)tamanio;
+                    list_add(job_recibido->asignaciones_memoria, asig);
+
+                    job_recibido->memoria_dinamica_actual += (uint32_t)tamanio;
+                    if (job_recibido->memoria_dinamica_actual > job_recibido->max_memoria_dinamica) {
+                        job_recibido->max_memoria_dinamica = job_recibido->memoria_dinamica_actual;
+                    }
+                }
+                pthread_mutex_unlock(&mutex_estados);
+
                 log_info(loggerPLAN, "## (%u) - Envio Direccion Logica a Core", job_id);
                 retornar_direccion_core(core->socket, PLAN_CORE_ALLOC_OK , direccion_retorno);
                 break;
@@ -142,7 +164,10 @@ static void atender_core(t_core* core){
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
                 int direccion = *(int*)list_get(args, 1);
 
+                pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
+                pthread_mutex_unlock(&mutex_estados);
+
                 if (job_recibido == NULL){
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     enviar_op(core->socket, RESPUESTA_ERROR);
@@ -150,13 +175,36 @@ static void atender_core(t_core* core){
                 }
 
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: FREE", job_id);
-                job_recibido->cant_syscalls++;
 
                 if (!placa_solicitar(PLAN_PLACA_LIBERAR_ESPACIO, job_id, NULL, direccion)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado libterar memoria en la direccion %d pero placa no pudo liberarla", job_id, direccion);
+                    pthread_mutex_lock(&mutex_estados);
+                    job_recibido = buscar_job_por_id(job_id);
+                    if (job_recibido != NULL) job_recibido->cant_syscalls++;
+                    pthread_mutex_unlock(&mutex_estados);
                     enviar_op(core->socket, RESPUESTA_ERROR);
                     break;
                 }
+
+                pthread_mutex_lock(&mutex_estados);
+                job_recibido = buscar_job_por_id(job_id);
+                if (job_recibido != NULL) {
+                    job_recibido->cant_syscalls++;
+
+                    for (int i = 0; i < list_size(job_recibido->asignaciones_memoria); i++) {
+                        t_asignacion_plan* asig = list_get(job_recibido->asignaciones_memoria, i);
+                        if (asig->direccion == (uint32_t)direccion) {
+                            if (job_recibido->memoria_dinamica_actual >= asig->tamanio) {
+                                job_recibido->memoria_dinamica_actual -= asig->tamanio;
+                            } else {
+                                job_recibido->memoria_dinamica_actual = 0;
+                            }
+                            list_remove_and_destroy_element(job_recibido->asignaciones_memoria, i, free);
+                            break;
+                        }
+                    }
+                }
+                pthread_mutex_unlock(&mutex_estados);
                 enviar_op(core->socket, PLAN_CORE_SYSCALL_OK);
                 break;
             }
@@ -255,7 +303,7 @@ static void atender_core(t_core* core){
 
                 if (!enviar_operacion_checkpoint_storage(PLAN_STOR_GUARDAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado guardar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
-                    list_destroy_and_destroy_elements(tramos, free)
+                    list_destroy_and_destroy_elements(tramos, free);
                     break;
                 }
 
@@ -279,7 +327,7 @@ static void atender_core(t_core* core){
 
                 if (!enviar_operacion_checkpoint_storage(PLAN_STOR_CARGAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado cargar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
-                    list_destroy_and_destroy_elements(tramos, free)
+                    list_destroy_and_destroy_elements(tramos, free);
                     break;
                 }
 
@@ -346,6 +394,10 @@ static void procesar_devolucion(t_core* core, t_list* args){
     }
 
     job->registros = registros;
+
+    if (motivo != MOTIVO_EXIT_JOB && motivo != MOTIVO_ERROR_ALLOC) {
+        actualizar_estimacion(job);
+    }
 
     if(motivo == MOTIVO_EXIT_JOB) {
         log_info(loggerPLAN, "## (%u) - Solicitó syscall: EXIT", jid);
@@ -426,11 +478,13 @@ static void procesar_devolucion(t_core* core, t_list* args){
         list_remove_element(colas[JOB_EXIT], job);
         dictionary_remove(diccionario_job, jid_str);
         pthread_mutex_unlock(&mutex_estados);
+        list_destroy_and_destroy_elements(job->asignaciones_memoria, free);
         free(job->path);
         free(job);
         free(jid_str);
         sem_post(&sem_multiprogramacion);
     }
+    
 }
 
 static void procesar_init_job(t_core* core, t_list* args){
@@ -457,18 +511,26 @@ static void procesar_init_job(t_core* core, t_list* args){
 
 static void desconectar_core(t_core* core){
     bool volver_a_ready = false;
+    uint32_t jid_a_deslockear = 0;
 
     pthread_mutex_lock(&mutex_estados);
     list_remove_element(lista_cores, core);
     if(!core->ocupado){
         sem_trywait(&sem_cores_libres); // estaba liberando un core libre cuando en readlidad estaba ocupado
     }else if(core->job_actual != NULL){
+        actualizar_estimacion(core->job_actual);
+        jid_a_deslockear = core->job_actual->jid;
         cambiar_estado_locked(core->job_actual, JOB_READY); // llevamos el job a ready
+        core->job_actual == NULL;
+        core->ocupado = false;
         volver_a_ready = true;
     }
     pthread_mutex_unlock(&mutex_estados);
 
-    if(volver_a_ready) sem_post(&sem_ready);
+    if(volver_a_ready){
+        placa_solicitar(PLAN_PLACA_DESLOCK_PAGINAS, jid_a_deslockear, NULL, -1);
+        sem_post(&sem_ready);
+    }
     if(core->socket_interrupt != -1) close(core->socket_interrupt);
     log_info(loggerPLAN, "## Core desconectado : %d", core->identificador);
     // podriamos hacer un free(core), pero si llega a haber algun timer de quantum con su puntero podria generar algun fallo
@@ -500,7 +562,7 @@ bool enviar_operacion_checkpoint_storage(op_code op, char* nombre_checkpoint, t_
     agregar_a_paquete(paquete, nombre_checkpoint, strlen(nombre_checkpoint) + 1);
     
     int cant_tramos = list_size(tramos);
-    agregar_a_paquete(p, &cant_tramos, sizeof(int));
+    agregar_a_paquete(paquete, &cant_tramos, sizeof(int));
     for (int i = 0; i < cant_tramos; i++) {
         t_tramo* tramo = list_get(tramos, i);
         agregar_a_paquete(paquete, &tramo->direccion_fisica, sizeof(uint32_t));

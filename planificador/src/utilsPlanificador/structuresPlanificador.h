@@ -79,6 +79,11 @@ typedef enum {
     JOB_EXIT,
 } t_estado_job;
 
+typedef struct {
+    uint32_t direccion;
+    uint32_t tamanio;
+} t_asignacion_plan;
+
 typedef struct Job {
     // Info para el job como tal
     uint32_t jid;
@@ -101,6 +106,8 @@ typedef struct Job {
     uint32_t nro_despacho;
     int64_t  ultimo_cambio_estado;   // para acumular tiempos en NEW y READY
     uint32_t max_memoria_dinamica;
+    uint32_t memoria_dinamica_actual;
+    t_list* asignaciones_memoria;
 } t_job;
 
 typedef struct Tramo {

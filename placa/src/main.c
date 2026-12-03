@@ -91,9 +91,10 @@ void* atender_cliente(void* arg) {
                 valores = recibir_paquete(socket_cliente);
                 list_destroy_and_destroy_elements(valores, free);
                 resp = crear_paquete(HANDSHAKE_OK);
+                agregar_a_paquete(resp, &configPLACA->tam_pagina, sizeof(int));
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
-                log_info(loggerPLACA, "## Módulo: Core");
+                log_info(loggerPLACA, "## Módulo: Core (Tam Pagina ENVIADO: %d)", configPLACA->tam_pagina);
                 break;
             }
             case PLAN_PLACA_CREAR_JOB:{
@@ -220,18 +221,17 @@ void* atender_cliente(void* arg) {
             case CORE_PLACA_DESLOCK_PAGINAS:
             case PLAN_PLACA_DESLOCK_PAGINAS:{                
                 valores = recibir_paquete(socket_cliente);
+                if(valores == NULL || list_is_empty(valores)){
+                    if(valores != NULL) list_destroy(valores);
+                    break;
+                }
                 jid = *(uint32_t*) list_get(valores, 0);
                 list_destroy_and_destroy_elements(valores, free);
                 deslockear_paginas(jid);
                 
-                
-                if(cod == PLAN_PLACA_DESLOCK_PAGINAS){
-                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
-                }
-                else{
-                    resp = crear_paquete(PLACA_CORE_RESPUESTA_OK);
-                }                
-                responder(socket_cliente,resp);
+                resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                responder(socket_cliente, resp);
+
                 break;
             }
 

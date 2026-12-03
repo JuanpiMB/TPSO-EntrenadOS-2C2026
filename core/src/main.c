@@ -6,6 +6,25 @@ static bool esperar_handshake_ok(int sock) {
     return true;
 }
 
+static bool recibir_handshake_placa(int sock, int* tam_pag_out){
+    if(recibir_operacion(sock) != HANDSHAKE_OK){
+        return false;
+    }
+
+    t_list* valores = recibir_paquete(sock);
+    if(valores == NULL || list_size(valores) < 1){
+        if(valores != NULL){
+            list_destroy_and_destroy_elements(valores, free);
+        }
+        return false;
+    }
+
+    *tam_pag_out = *(int*)list_get(valores, 0);
+    list_destroy_and_destroy_elements(valores, free);
+
+    return *tam_pag_out > 0;
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 3) {
         printf("Uso: %s <config> <identificador>\n", argv[0]);
@@ -26,10 +45,10 @@ int main(int argc, char* argv[]) {
     enviar_paquete(hsPlaca, socketPlaca);
     eliminar_paquete(hsPlaca);
  
-    if (esperar_handshake_ok(socketPlaca))
-        log_info(loggerCORE, "## Conectado a Placa exitosamente");
+    if (recibir_handshake_placa(socketPlaca, &configCORE->tam_pagina))
+        log_info(loggerCORE, "## Conectado a Placa exitosamente- TAM_PAGINA: %d", configCORE->tam_pagina);
     else {
-        log_error(loggerCORE, "Error al conectarse a la Placa");        
+        log_error(loggerCORE, "Error al conectarse a la Placa o recibir TAM_PAGINA");        
         return 1;
     }
  
