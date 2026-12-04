@@ -7,9 +7,7 @@
 #include <readline/readline.h>
 #include <utilsPlanificador/manejoColas.h>
 
-
-void encolar_servicio(t_cola_servicio* cola_servicio, t_servicio* servicio);
-t_servicio* desencolar_servicio(t_cola_servicio* cola_servicio);
+void destruir_servicio(void* elem);
 char* recibir_input_teclado(int tam_bytes);
 void loader(void* archivo, int tamano, int direccion_fisica);
 void labeler(int tamano, int direccion_fisica);

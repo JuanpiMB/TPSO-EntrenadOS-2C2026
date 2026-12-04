@@ -48,8 +48,8 @@ void* atender_cliente(void* arg){
             core->socket_interrupt = -1;
             core->identificador = id;
             core->job_actual = NULL;
-            core->servicio_pendiente = NULL;
-            core->cola_servicio_pendiente = NULL;
+            core->peticion_pendiente = NULL;
+            core->cola_pendiente = NULL;
             
             pthread_mutex_lock(&mutex_estados);
             list_add(lista_cores, core);
@@ -235,8 +235,9 @@ static void atender_core(t_core* core){
                 servicio_load->tamano_total = tamano;
                 servicio_load->tramos = tramos;
 
-                core->servicio_pendiente = servicio_load;
-                core->cola_servicio_pendiente = &cola_loader;
+                core->peticion_pendiente = servicio_load;
+                core->cola_pendiente = &cola_loader;
+                core->destructor_pendiente = destruir_servicio;
                 break;
             }
             case SYSCALL_LABEL:{
@@ -264,8 +265,9 @@ static void atender_core(t_core* core){
                 servicio_label->tamano_total = tamano;
                 servicio_label->tramos = tramos;
 
-                core->servicio_pendiente = servicio_label;
-                core->cola_servicio_pendiente = &cola_labeler;
+                core->peticion_pendiente = servicio_label;
+                core->cola_pendiente = &cola_labeler;
+                core->destructor_pendiente = destruir_servicio;
                 break;
             }
             case SYSCALL_REPORT:{
@@ -293,15 +295,15 @@ static void atender_core(t_core* core){
                 servicio_log->tamano_total = tamano;
                 servicio_log->tramos = tramos;
 
-                core->servicio_pendiente = servicio_log;
-                core->cola_servicio_pendiente = &cola_logger;
+                core->peticion_pendiente = servicio_log;
+                core->cola_pendiente = &cola_logger;
+                core->destructor_pendiente = destruir_servicio;
                 break;
             }
             case SYSCALL_SAVE_CHECKPOINT:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
-                char* nombre_checkpoint = (char*)list_get(args, 1);
+                char* nombre_checkpoint = string_duplicate((char*)list_get(args, 1));
                 uint32_t tamano = *(uint32_t*)list_get(args, 2);
-                (void)tamano;
                 int cant_tramos = *(int*)list_get(args, 3);
 
                 pthread_mutex_lock(&mutex_estados);
@@ -309,6 +311,7 @@ static void atender_core(t_core* core){
                 if (job_recibido == NULL){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    free(nombre_checkpoint);
                     break;
                 }
                 job_recibido->cant_syscalls++;
@@ -316,21 +319,25 @@ static void atender_core(t_core* core){
 
                 t_list* tramos = leer_tramos(args, 4, cant_tramos);
 
-                if (!enviar_operacion_checkpoint_storage(PLAN_STOR_GUARDAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
-                    log_warning(loggerPLAN, "El job de id %u ha solicitado guardar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
-                    list_destroy_and_destroy_elements(tramos, free);
-                    break;
-                }
-
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: SAVE CHECKPOINT", job_id);
-                list_destroy_and_destroy_elements(tramos, free);
+
+                t_peticion_storage* peticion = malloc(sizeof(t_peticion_storage));
+                peticion->jid = job_id;
+                peticion->nombre_checkpoint = nombre_checkpoint;
+                peticion->op = PLAN_STOR_GUARDAR_CHECKPOINT;
+                peticion->tamano_total = tamano;
+                peticion->tramos = tramos;
+
+                core->peticion_pendiente = peticion;
+                core->cola_pendiente = &cola_storage;
+                core->destructor_pendiente = destruir_peticion;
+
                 break;
             }
             case SYSCALL_LOAD_CHECKPOINT:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
-                char* nombre_checkpoint = (char*)list_get(args, 1);
+                char* nombre_checkpoint = string_duplicate((char*)list_get(args, 1));
                 uint32_t tamano = *(uint32_t*)list_get(args, 2);
-                (void)tamano;
                 int cant_tramos = *(int*)list_get(args, 3);
 
                 pthread_mutex_lock(&mutex_estados);
@@ -338,6 +345,7 @@ static void atender_core(t_core* core){
                 if (job_recibido == NULL){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    free(nombre_checkpoint);
                     break;
                 }
                 job_recibido->cant_syscalls++;
@@ -345,36 +353,49 @@ static void atender_core(t_core* core){
 
                 t_list* tramos = leer_tramos(args, 4, cant_tramos);
 
-                if (!enviar_operacion_checkpoint_storage(PLAN_STOR_CARGAR_CHECKPOINT, nombre_checkpoint, tramos, job_id)){
-                    log_warning(loggerPLAN, "El job de id %u ha solicitado cargar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
-                    list_destroy_and_destroy_elements(tramos, free);
-                    break;
-                }
-
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: LOAD CHECKPOINT", job_id);
-                list_destroy_and_destroy_elements(tramos, free);
+
+                t_peticion_storage* peticion = malloc(sizeof(t_peticion_storage));
+                peticion->jid = job_id;
+                peticion->nombre_checkpoint = nombre_checkpoint;
+                peticion->op = PLAN_STOR_CARGAR_CHECKPOINT;
+                peticion->tamano_total = tamano;
+                peticion->tramos = tramos;
+
+                core->peticion_pendiente = peticion;
+                core->cola_pendiente = &cola_storage;
+                core->destructor_pendiente = destruir_peticion;
+                
                 break;
             }
             case SYSCALL_DELETE_CHECKPOINT:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
-                char* nombre_checkpoint = (char*)list_get(args, 1);
+                char* nombre_checkpoint = string_duplicate((char*)list_get(args, 1));
 
                 pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
                 if (job_recibido == NULL){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    free(nombre_checkpoint);
                     break;
                 }
                 job_recibido->cant_syscalls++;
                 pthread_mutex_unlock(&mutex_estados);
 
-                if (!enviar_eliminar_checkpoint_storage(nombre_checkpoint, job_id)){
-                    log_warning(loggerPLAN, "El job de id %u ha solicitado borrar el Checkpoint %s pero no se pudo", job_id, nombre_checkpoint);
-                    break;
-                }
-
                 log_info(loggerPLAN, "## (%u) - Solicitó syscall: DELETE CHECKPOINT", job_id);
+
+                t_peticion_storage* peticion = malloc(sizeof(t_peticion_storage));
+                peticion->jid = job_id;
+                peticion->nombre_checkpoint = nombre_checkpoint;
+                peticion->op = PLAN_STOR_ELIMINAR_CHECKPOINT;
+                peticion->tamano_total = 0;
+                peticion->tramos = NULL;
+
+                core->peticion_pendiente = peticion;
+                core->cola_pendiente = &cola_storage;
+                core->destructor_pendiente = destruir_peticion;
+
                 break;
             }
             default: {
@@ -435,25 +456,28 @@ static void procesar_devolucion(t_core* core, t_list* args){
         sem_post(&sem_ready);
     } 
     else if(motivo == MOTIVO_SYSCALL_BLOQ) {
-        if (core->servicio_pendiente == NULL){
+        if (core->peticion_pendiente == NULL){
             log_error(loggerPLAN, "## (%u) - No hay servicio encolado", jid);
+            core->cola_pendiente = NULL;
+            core->destructor_pendiente = NULL;
+            placa_solicitar(PLAN_PLACA_DESLOCK_PAGINAS, jid, NULL, -1);
             cambiar_estado_locked(job, JOB_READY);
-            core->cola_servicio_pendiente = NULL;
             sem_post(&sem_ready);
         }
-        else if (core->cola_servicio_pendiente == NULL){
+        else if (core->cola_pendiente == NULL){
             log_error(loggerPLAN, "## (%u) - No hay cola para el servicio encolado", jid);
-            list_destroy_and_destroy_elements(core->servicio_pendiente->tramos, free);
-            free(core->servicio_pendiente->nombre_archivo);
-            free(core->servicio_pendiente);
-            core->servicio_pendiente = NULL;
+            if (core->destructor_pendiente != NULL) core->destructor_pendiente(core->peticion_pendiente);
+            core->peticion_pendiente = NULL;
+            core->destructor_pendiente = NULL;
+            placa_solicitar(PLAN_PLACA_DESLOCK_PAGINAS, jid, NULL, -1);
             cambiar_estado_locked(job, JOB_READY);
             sem_post(&sem_ready);
         } else {
             cambiar_estado_locked(job, JOB_BLOCK);
-            encolar_servicio(core->cola_servicio_pendiente, core->servicio_pendiente);
-            core->servicio_pendiente = NULL;
-            core->cola_servicio_pendiente = NULL;
+            cola_bloq_encolar(core->cola_pendiente, core->peticion_pendiente);
+            core->peticion_pendiente = NULL;
+            core->cola_pendiente = NULL;
+            core->destructor_pendiente = NULL;
         }
     }
     else if(motivo == MOTIVO_PAGE_FAULT){
@@ -576,46 +600,4 @@ void retornar_direccion_core(int socket, op_code op, uint32_t direccion_retorno)
     agregar_a_paquete(paquete, &direccion_retorno, sizeof(uint32_t));
     enviar_paquete(paquete, socket);
     eliminar_paquete(paquete);
-}
-
-bool enviar_operacion_checkpoint_storage(op_code op, char* nombre_checkpoint, t_list* tramos, uint32_t job_id){
-    pthread_mutex_lock(&mutex_storage);
-    t_paquete* paquete = crear_paquete(op);
-    agregar_a_paquete(paquete, &job_id, sizeof(uint32_t));
-    agregar_a_paquete(paquete, nombre_checkpoint, strlen(nombre_checkpoint) + 1);
-    
-    int cant_tramos = list_size(tramos);
-    agregar_a_paquete(paquete, &cant_tramos, sizeof(int));
-    for (int i = 0; i < cant_tramos; i++) {
-        t_tramo* tramo = list_get(tramos, i);
-        agregar_a_paquete(paquete, &tramo->direccion_fisica, sizeof(uint32_t));
-        agregar_a_paquete(paquete, &tramo->tamano, sizeof(uint32_t));
-    }
-    
-    enviar_paquete(paquete, storage->socket);
-    eliminar_paquete(paquete);
-
-    int respuesta = recibir_operacion(storage->socket);
-    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(storage->socket), free);
-    if(respuesta != STOR_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "El Storage no confirmó op %d del Job %u", op, job_id);
-    pthread_mutex_unlock(&mutex_storage);
-    
-    return (respuesta == STOR_PLAN_RESPUESTA_OK);
-}
-
-bool enviar_eliminar_checkpoint_storage(char* nombre_checkpoint, uint32_t job_id){
-    pthread_mutex_lock(&mutex_storage);
-    t_paquete* paquete = crear_paquete(PLAN_STOR_ELIMINAR_CHECKPOINT);
-    agregar_a_paquete(paquete, &job_id, sizeof(uint32_t));
-    agregar_a_paquete(paquete, nombre_checkpoint, strlen(nombre_checkpoint) + 1);
-    
-    enviar_paquete(paquete, storage->socket);
-    eliminar_paquete(paquete);
-
-    int respuesta = recibir_operacion(storage->socket);
-    if(respuesta != -1) list_destroy_and_destroy_elements(recibir_paquete(storage->socket), free);
-    if(respuesta != STOR_PLAN_RESPUESTA_OK) log_error(loggerPLAN, "El Storage no confirmó op %d del Job %u", PLAN_STOR_ELIMINAR_CHECKPOINT, job_id);
-    pthread_mutex_unlock(&mutex_storage);
-    
-    return (respuesta == STOR_PLAN_RESPUESTA_OK);
 }

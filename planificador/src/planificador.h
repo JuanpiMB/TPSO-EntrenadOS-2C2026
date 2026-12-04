@@ -8,6 +8,7 @@
 #include "utilsPlanificador/structuresPlanificador.h"
 #include "cortoPlazo.h"
 #include "largoPlazo.h"
+#include <utilsPlanificador/manejoColas.h>
 
 void iniciar_planificador(void);
 

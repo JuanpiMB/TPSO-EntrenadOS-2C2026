@@ -11,6 +11,6 @@ void cola_bloq_inicializar(t_cola_bloqueante* cola_bloqueante);
 void cola_bloq_encolar(t_cola_bloqueante* cola_bloqueante, void* elem);
 void* cola_bloq_desencolar(t_cola_bloqueante* cola_bloqueante);
 void cola_bloq_destruir(t_cola_bloqueante* cola_bloqueante);
-void destructor_cola(void* elem);
+void finalizar_cola_bloq(const char* nombre_cola, uint32_t jid);
 
 #endif /*MANEJOCOLAS_H*/

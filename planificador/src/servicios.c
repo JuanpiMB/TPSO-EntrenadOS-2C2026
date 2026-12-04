@@ -1,20 +1,5 @@
 #include "servicios.h"
 
-void encolar_servicio(t_cola_bloqueante* cola_servicio, t_servicio* servicio){
-    pthread_mutex_lock(&(cola_servicio->mutex_cola));
-    queue_push(cola_servicio->cola, servicio);
-    pthread_mutex_unlock(&(cola_servicio->mutex_cola));
-    sem_post(&(cola_servicio->sem_cola));
-}
-
-t_servicio* desencolar_servicio(t_cola_bloqueante* cola_servicio){
-    sem_wait(&(cola_servicio->sem_cola));
-    pthread_mutex_lock(&(cola_servicio->mutex_cola));
-    t_servicio* servicio_retorno = queue_pop(cola_servicio->cola);
-    pthread_mutex_unlock(&(cola_servicio->mutex_cola));
-    return servicio_retorno;
-}
-
 char* recibir_input_teclado(int tam_bytes){
     char* raw_input = string_new();
     int len_raw_input = 0;
@@ -43,32 +28,26 @@ char* recibir_input_teclado(int tam_bytes){
     return input;
 }
 
-void recorrer_tramo(t_tramo tramo){
-    
-}
-
 //-----------------------------FINALIZACION SERVICIO-----------------------------------
+
+void destruir_servicio(void* elem){
+    if (elem != NULL){
+        t_servicio* servicio = (t_servicio*) elem;
+        free(servicio->nombre_archivo);
+        if (servicio->tramos != NULL){
+            list_destroy_and_destroy_elements(servicio->tramos, free);
+        }
+        free(servicio);
+    }
+}
 
 static void finalizar_servicio(t_servicio* servicio, const char* nombre_servicio){
     placa_solicitar(PLAN_PLACA_DESLOCK_PAGINAS, servicio->jid, NULL, -1);
     log_info(loggerPLAN, "## (%u) Envio de desloqueo de paginas", servicio->jid);
 
+    finalizar_cola_bloq(nombre_servicio, servicio->jid);
 
-    pthread_mutex_lock(&mutex_estados);
-    t_job* job = buscar_job_por_id(servicio->jid); 
-    if(job != NULL) {
-        cambiar_estado_locked(job, JOB_READY);
-        log_info(loggerPLAN, "## (%u) finalizó %s y pasa a READY", job->jid, nombre_servicio);
-    } else {
-        log_error(loggerPLAN, "No se encontró el Job %u al finalizar el servicio", servicio->jid);
-    }
-    pthread_mutex_unlock(&mutex_estados);
-
-    if(job != NULL){
-        sem_post(&sem_ready);
-    }
-
-    destructor_cola(servicio);
+    destruir_servicio(servicio);
 }
 
 
@@ -90,9 +69,18 @@ void ejecutar_loader(t_servicio* servicio){
         t_tramo* tramo = list_get(servicio->tramos, i);
 
         void* buffer = malloc(tramo->tamano); // necesitamos un buffer que sea el que guarde temporalmente los datos que vamos leyendo por cada tramo, luego se libera y se vuelve a hacer cn cada trmo
-        fread(buffer, 1, tramo->tamano, archivo);
+        size_t leidos = fread(buffer, 1, tramo->tamano, archivo);
+        if (leidos < tramo->tamano){
+            log_error(loggerPLAN, "Se leyeron %zu Bytes, que son menos que los %u que se esperaban leer. JID: %u y archivo %s", leidos, tramo->tamano, servicio->jid, path);
+            free(buffer);
+            break;
+        }
 
-        placa_escribir_memoria(servicio->jid, tramo->direccion_fisica, tramo->tamano, buffer);
+        if (!placa_escribir_memoria(servicio->jid, tramo->direccion_fisica, tramo->tamano, buffer)){
+            log_error(loggerPLAN, "No se pudo escribir en memoria la direccion fisica %u del Job %u", tramo->direccion_fisica, servicio->jid);
+            free(buffer);
+            break;
+        }
         free(buffer);
     }
     fclose(archivo);
@@ -147,7 +135,7 @@ void ejecutar_report(t_servicio* servicio){
 void* hilo_labeler(void* arg){
     (void)arg;
     while(1){
-        t_servicio* servicio = desencolar_servicio(&cola_labeler);
+        t_servicio* servicio = cola_bloq_desencolar(&cola_labeler);
         log_info(loggerPLAN, "## (%u) - Inicia labeler...", servicio->jid);
         ejecutar_labeler(servicio);
         finalizar_servicio(servicio, "Labeler");    
@@ -158,7 +146,7 @@ void* hilo_labeler(void* arg){
 void* hilo_loader(void* arg){
     (void)arg;
     while (1){
-        t_servicio* servicio = desencolar_servicio(&cola_loader);
+        t_servicio* servicio = cola_bloq_desencolar(&cola_loader);
         log_info(loggerPLAN, "## (%u) - Inicia loader...", servicio->jid);
         ejecutar_loader(servicio);
         finalizar_servicio(servicio, "Loader");
@@ -169,7 +157,7 @@ void* hilo_loader(void* arg){
 void* hilo_logger(void* arg){
     (void)arg;
     while(1){
-        t_servicio* servicio = desencolar_servicio(&cola_logger);
+        t_servicio* servicio = cola_bloq_desencolar(&cola_logger);
         log_info(loggerPLAN, "## (%u) - Inicia logger...", servicio->jid);
         ejecutar_report(servicio);
         finalizar_servicio(servicio, "Logger");

@@ -164,13 +164,13 @@ bool placa_solicitar_alloc(uint32_t job_id, int tamanio, uint32_t* direccion_ret
     return exito;
 }
 
-bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano, void* buffer){
+bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, uint32_t tamano, void* buffer){
     pthread_mutex_lock(&mutex_placa);
     t_paquete* paquete = crear_paquete(PLAN_PLACA_ESCRIBIR);
 
     agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
     agregar_a_paquete(paquete, &direccion_fisica, sizeof(uint32_t));
-    agregar_a_paquete(paquete, &tamano, sizeof(int));
+    agregar_a_paquete(paquete, &tamano, sizeof(uint32_t));
     agregar_a_paquete(paquete, buffer, tamano); // buffer no va con & pq ya es un puntero
 
     enviar_paquete(paquete, placa->socket);
@@ -189,7 +189,7 @@ bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano,
         return false;
     }
 
-    log_info(loggerPLAN, "## (%u) - Escritura Dirección Física: %u Tamaño: %d", jid, direccion_fisica, tamano);
+    log_info(loggerPLAN, "## (%u) - Escritura Dirección Física: %u Tamaño: %u", jid, direccion_fisica, tamano);
     return true;
 }
 

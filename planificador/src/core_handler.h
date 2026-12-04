@@ -5,6 +5,7 @@
 #include <utilsPlanificador/job.h>
 #include <planificador.h>
 #include <servicios.h>
+#include <utilsPlanificador/manejoColas.h>
 
 void* atender_cliente(void* arg);
 bool enviar_operacion_checkpoint_storage(op_code op, char* nombre_checkpoint, t_list* tramos, uint32_t job_id);

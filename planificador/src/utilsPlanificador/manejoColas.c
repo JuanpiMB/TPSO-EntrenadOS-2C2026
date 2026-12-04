@@ -28,13 +28,18 @@ void cola_bloq_destruir(t_cola_bloqueante* cola_bloqueante){
     free(cola_bloqueante);
 }
 
-void destructor_cola(void* elem){
-    if (elem != NULL){
-        t_servicio* servicio = (t_servicio*) elem;
-        free(servicio->nombre_archivo);
-        if (servicio->tramos != NULL){
-            list_destroy_and_destroy_elements(servicio->tramos, free);
-        }
-        free(servicio);
+void finalizar_cola_bloq(const char* nombre_cola, uint32_t jid){
+    pthread_mutex_lock(&mutex_estados);
+    t_job* job = buscar_job_por_id(jid); 
+    if(job != NULL) {
+        cambiar_estado_locked(job, JOB_READY);
+        log_info(loggerPLAN, "## (%u) finalizó %s y pasa a READY", jid, nombre_cola);
+    } else {
+        log_error(loggerPLAN, "No se encontró el Job %u al finalizar la cola %s", jid, nombre_cola);
+    }
+    pthread_mutex_unlock(&mutex_estados);
+
+    if(job != NULL){
+        sem_post(&sem_ready);
     }
 }

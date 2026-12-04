@@ -149,13 +149,15 @@ int main(int argc, char* argv[]){
 
 
     // Necesaria la creacion e inicializacion de estos hilos para el funcionamiento de los servicios de planificador
-    pthread_t hilo_ldr, hilo_lbl, hilo_log;
+    pthread_t hilo_ldr, hilo_lbl, hilo_log, hilo_str;
     pthread_create(&hilo_ldr, NULL, hilo_loader, NULL);
     pthread_create(&hilo_lbl, NULL, hilo_labeler, NULL);
     pthread_create(&hilo_log, NULL, hilo_logger, NULL);
+    pthread_create(&hilo_str, NULL, hilo_storage, NULL);
     pthread_detach(hilo_ldr);
     pthread_detach(hilo_lbl);
     pthread_detach(hilo_log);
+    pthread_detach(hilo_str);
 
     printf("argc=%d, path=%s\n", argc, argv[2]);
     fflush(stdout);
