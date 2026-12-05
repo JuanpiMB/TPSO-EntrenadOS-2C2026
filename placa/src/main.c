@@ -1,5 +1,6 @@
 #include "main.h"
 #include <strings.h>
+#include <signal.h>
  
 void* atender_cliente(void* arg);
 static void* consola(void* arg);
@@ -94,7 +95,8 @@ void* atender_cliente(void* arg) {
                 agregar_a_paquete(resp, &configPLACA->tam_pagina, sizeof(int));
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
-                log_info(loggerPLACA, "## Módulo: Core (Tam Pagina ENVIADO: %d)", configPLACA->tam_pagina);
+                log_info(loggerPLACA, "## Módulo: Core");
+                log_debug(loggerPLACA, "Tam Pagina enviado: %d", configPLACA->tam_pagina);
                 break;
             }
             case PLAN_PLACA_CREAR_JOB:{
@@ -105,14 +107,15 @@ void* atender_cliente(void* arg) {
                 
                 uint32_t jidref = crear_job(jid,path);
                 
-                free(valores);
-                if(jidref!=-1){
+                list_destroy_and_destroy_elements(valores, free);
+
+                if(jidref >= 0){
                     log_info(loggerPLACA, "## JID: %d - Job Creado",jidref);
-                    resp=crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                    resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
                 }
                 else{
                     log_warning(loggerPLACA, "No se pudo crar job %d", jid);
-                    resp = crear_paquete(-1);
+                    resp = crear_paquete(PLACA_PLAN_ERROR);
                 }
                 
                 responder(socket_cliente, resp);              
@@ -229,21 +232,20 @@ void* atender_cliente(void* arg) {
                 list_destroy_and_destroy_elements(valores, free);
                 deslockear_paginas(jid);
                 
-                resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
+                resp = crear_paquete(cod == PLAN_PLACA_DESLOCK_PAGINAS ? PLACA_PLAN_RESPUESTA_OK : PLACA_CORE_RESPUESTA_OK);
                 responder(socket_cliente, resp);
-
                 break;
             }
 
             case CORE_PLACA_LEER:
-            case PLAN_PLACA_LEER: {
+            case PLAN_PLACA_LEER: { // modifico esto porque si es que el leer_datos llega a fallar estamos agregando el buffer sin inicializar al paquete
                 valores = recibir_paquete(socket_cliente);
                 jid = *(uint32_t*) list_get(valores, 0);
                 uint32_t dir = *(uint32_t*) list_get(valores, 1);
                 uint32_t tam = *(uint32_t*) list_get(valores, 2);
                 list_destroy_and_destroy_elements(valores, free);
 
-                void* buffer = malloc(tam);
+                void* buffer = calloc(1, tam > 0 ? tam : 1);
                 bool ok = leer_datos(jid, dir, tam, buffer);
 
                 if(cod == PLAN_PLACA_LEER){
@@ -252,7 +254,10 @@ void* atender_cliente(void* arg) {
                 else{
                     resp = crear_paquete(ok ? PLACA_CORE_DATOS : PLACA_CORE_ERROR);
                 }
-                agregar_a_paquete(resp, buffer, tam);
+                if(ok){
+                    agregar_a_paquete(resp, buffer, tam);
+                }
+
                 responder(socket_cliente,resp);
                 free(buffer);
                 break;
@@ -261,7 +266,7 @@ void* atender_cliente(void* arg) {
             case CORE_PLACA_ESCRIBIR:
             case PLAN_PLACA_ESCRIBIR:{
                 valores = recibir_paquete(socket_cliente);
-                uint32_t jid = *(uint32_t*) list_get(valores, 0);
+                jid = *(uint32_t*) list_get(valores, 0);
                 uint32_t dir = *(uint32_t*) list_get(valores, 1);
                 uint32_t tam = *(uint32_t*) list_get(valores, 2);
                 void* contenido = list_get(valores, 3);
@@ -270,10 +275,10 @@ void* atender_cliente(void* arg) {
                 list_destroy_and_destroy_elements(valores, free);
 
                 if(cod == PLAN_PLACA_ESCRIBIR){
-                    resp = crear_paquete(ok ? PLACA_PLAN_RESPUESTA_OK : PLACA_PLAN_SIN_ESPACIO);
+                    resp = crear_paquete(ok ? PLACA_PLAN_RESPUESTA_OK : PLACA_PLAN_ERROR);
                 }
                 else{
-                    resp = crear_paquete(ok ? PLACA_CORE_ESCRITURA_OK : PLACA_CORE_ERROR);
+                    resp = crear_paquete(ok ? PLACA_CORE_ESCRITURA_OK : PLACA_PLAN_ERROR);
                 }
 
                 responder(socket_cliente,resp);
