@@ -45,8 +45,10 @@ int main(int argc, char* argv[]) {
     enviar_paquete(hsPlaca, socketPlaca);
     eliminar_paquete(hsPlaca);
  
-    if (recibir_handshake_placa(socketPlaca, &configCORE->tam_pagina))
-        log_info(loggerCORE, "## Conectado a Placa exitosamente- TAM_PAGINA: %d", configCORE->tam_pagina);
+    if (recibir_handshake_placa(socketPlaca, &configCORE->tam_pagina)){
+        log_info(loggerCORE, "## Conectado a Placa exitosamente");
+        log_debug(loggerCORE, "TAM_PAGINA recibido de Placa: %d", configCORE->tam_pagina);
+    }
     else {
         log_error(loggerCORE, "Error al conectarse a la Placa o recibir TAM_PAGINA");        
         return 1;

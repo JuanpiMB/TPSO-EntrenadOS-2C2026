@@ -76,31 +76,37 @@ bool mmu_traducir_rango(int socketPlaca, uint32_t jid, uint32_t dir_logica, uint
 bool mmu_leer_uint32(int socketPlaca, uint32_t jid, uint32_t dir_logica, uint32_t* valor_out, uint32_t* pagina_fault, t_log* logger) {
     t_list* pares;
     if (!mmu_traducir_rango(socketPlaca, jid, dir_logica, sizeof(uint32_t), &pares, pagina_fault))
-     return false;
+        return false;
  
     uint8_t  bytes[sizeof(uint32_t)];
     uint32_t copiados = 0;
  
- for (int i = 0; i < list_size(pares); i++) {
-     t_par_fisico* par = list_get(pares, i);
+    for (int i = 0; i < list_size(pares); i++) {
+        t_par_fisico* par = list_get(pares, i);
  
-    t_paquete* p = crear_paquete(CORE_PLACA_LEER);
-    agregar_a_paquete(p, &jid, sizeof(uint32_t));
-    agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
-    agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
-    enviar_paquete(p, socketPlaca);
-    eliminar_paquete(p);
+        t_paquete* p = crear_paquete(CORE_PLACA_LEER);
+        agregar_a_paquete(p, &jid, sizeof(uint32_t));
+        agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
+        agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
+        enviar_paquete(p, socketPlaca);
+        eliminar_paquete(p);
  
-    log_info(logger, "## JID: %u - Acción: Lectura - Dirección Física: %u - Tamaño: %u", jid, par->dir_fisica, par->tamanio);
+        log_info(logger, "## JID: %u - Acción: Lectura - Dirección Física: %u - Tamaño: %u", jid, par->dir_fisica, par->tamanio);
  
-    int op;
-    void* buf = recibir_respuesta_placa(socketPlaca, &op);
-    if (op == PLACA_CORE_DATOS)
-     memcpy(bytes + copiados, buf + sizeof(int), par->tamanio);
-    free(buf);
+        int op;
+        void* buf = recibir_respuesta_placa(socketPlaca, &op);
+        if (op != PLACA_CORE_DATOS || buf != NULL){
+            log_error(loggerCORE, "## JID: %u - Error al leer en Placa(op: %d).", jid, op);
+            free(buf);
+            list_destroy_and_destroy_elements(pares, free);
+            return false;
+        }
+        memcpy(bytes + copiados, buf + sizeof(int), par->tamanio);
+        free(buf);
 
-    copiados += par->tamanio;
-    } 
+        copiados += par->tamanio;
+        }
+
 
     memcpy(valor_out, bytes, sizeof(uint32_t));
     list_destroy_and_destroy_elements(pares, free);
@@ -114,27 +120,31 @@ bool mmu_escribir_uint32(int socketPlaca, uint32_t jid, uint32_t dir_logica, uin
     if (!mmu_traducir_rango(socketPlaca, jid, dir_logica, sizeof(uint32_t), &pares, pagina_fault))
         return false;
  
-     uint8_t bytes[sizeof(uint32_t)];
-     memcpy(bytes, &valor, sizeof(uint32_t));
+    uint8_t bytes[sizeof(uint32_t)];
+    memcpy(bytes, &valor, sizeof(uint32_t));
     uint32_t enviados = 0;
 
     for(int i = 0; i < list_size(pares); i++) {
-     t_par_fisico* par = list_get(pares, i);
+        t_par_fisico* par = list_get(pares, i);
  
-    t_paquete* p = crear_paquete(CORE_PLACA_ESCRIBIR);
-    agregar_a_paquete(p, &jid, sizeof(uint32_t));
-    agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
-    agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
-    agregar_a_paquete(p, bytes + enviados, par->tamanio);
-    enviar_paquete(p, socketPlaca);
-    eliminar_paquete(p);
+        t_paquete* p = crear_paquete(CORE_PLACA_ESCRIBIR);
+        agregar_a_paquete(p, &jid, sizeof(uint32_t));
+        agregar_a_paquete(p, &par->dir_fisica, sizeof(uint32_t));
+        agregar_a_paquete(p, &par->tamanio, sizeof(uint32_t));
+        agregar_a_paquete(p, bytes + enviados, par->tamanio);
+        enviar_paquete(p, socketPlaca);
+        eliminar_paquete(p);
  
-  log_info(logger, "## JID: %u - Acción: Escritura - Dirección Física: %u - Tamaño: %u", jid, par->dir_fisica, par->tamanio);
+        log_info(logger, "## JID: %u - Acción: Escritura - Dirección Física: %u - Tamaño: %u", jid, par->dir_fisica, par->tamanio);
  
-  int op;
-    void* buf = recibir_respuesta_placa(socketPlaca, &op);
-    free(buf);
-    enviados += par->tamanio;   
+        int op;
+        void* buf = recibir_respuesta_placa(socketPlaca, &op);
+        free(buf);
+        if(op!= PLACA_CORE_ESCRITURA_OK){
+            log_error(loggerCORE, "## JID: %u - Error al escribir en Placa (op: %d)", jid, op);
+            list_destroy_and_destroy_elements(pares, free);
+        }
+        enviados += par->tamanio;   
     }
     list_destroy_and_destroy_elements(pares, free); 
     return true;

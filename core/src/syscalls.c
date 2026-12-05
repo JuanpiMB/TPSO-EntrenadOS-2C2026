@@ -29,10 +29,13 @@ static t_resultado_syscall esperar_ok(int socketPlan, char* syscall, uint32_t ji
     log_info(logger, "DEBUG: Operación recibida del planificador: %d", op);
     free(buf);
  
-    if (op == PLAN_CORE_SYSCALL_OK)
-        return SYSCALL_CONTINUA;
- 
-    log_warning(logger, "## JID: %u - %s: el Job ya no continúa en este Core", jid, syscall);
+    if (op == PLAN_CORE_SYSCALL_OK) return SYSCALL_CONTINUA;
+    
+    if(op == RESPUESTA_ERROR){
+        log_warning(logger, "## JID: %u - %s: operación rechazada por el Planificador", jid, syscall);
+        return SYSCALL_CONTINUA; //hay que contemplar el caso de que plani devuelva RESPUESTA_ERROR, pero sigue con SYSCALL_CONTINUA porque no es un error FATAL
+    }
+    
     return SYSCALL_JOB_FINALIZADO;
 }
  

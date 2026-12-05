@@ -11,6 +11,17 @@
 #include <errno.h>
  
 extern t_log* loggerCORE;
+
+static void limpiar_interrupciones_pendientes(int socketInt){
+    struct pollfd evento = { .fd = socketInt, .events = POLLIN};
+    while(poll(&evento, 1, 0) > 0 && (evento.revents & POLLIN)){
+        int op = recibir_operacion(socketInt);
+        if(op == -1) break;
+        int size;
+        void* buf = recibir_buffer(&size, socketInt);
+        free(buf);
+    }
+}
  
 // serializa y devuelve el contexto al plani
 void devolver_job(int socketPlan, t_registros_core* regs, uint32_t jid, int motivo) {
@@ -168,6 +179,7 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInt, t_reg
         }
  
         // decode
+        string_trim(&instruccion);
         char** args = string_split(instruccion, " ");
         char* op = args[0];
         bool modifico_pc = false;
@@ -239,6 +251,9 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInt, t_reg
  
         } else {
         log_info(logger, "## JID: %u - Instruccion desconocida: %s", jid, op);
+        mmu_deslock(socketPlaca, jid);
+        devolver_job(socketPlan, regs, jid, MOTIVO_EXIT_JOB);
+        terminar = true;
         }
  
     if (res == SYSCALL_PAGE_FAULT)
@@ -260,7 +275,7 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInt, t_reg
         // check interrupt
         if(hay_interrupcion(socketInt, jid)) {
             log_info(logger, "## Interrupción recibida");
-            mmu_deslock(socketPlaca, jid);
+            //mmu_deslock(socketPlaca, jid); Ya lo hace afuera del if, no es necesario repetirlo
             devolver_job(socketPlan, regs, jid, MOTIVO_FIN_QUANTUM);
         terminar = true;
         } 
@@ -301,6 +316,9 @@ void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInt, t_log* lo
 
      log_info(logger, "## JID: %u recibido — PC: %u", jid, regs.PC);
 
+     limpiar_interrupciones_pendientes(socketInt); // funcion aux que esta en caso de que justo un job termine su q casi al mismo tiempo que sale por un PF o BLOQ, entonces
+                                                    // el paquete que se mando para interrumpir quedo en el buffer, si llega a volver a ejecutar ese mismo job, por el JID
+                                                    // lo va a desalojar en la primera instruccion porque le quedo esa interrupcion vieja.
      ejecutar_ciclo(socketPlan, socketPlaca, socketInt, &regs, jid, logger);
     }
 }
