@@ -278,7 +278,7 @@ void* atender_cliente(void* arg) {
                     resp = crear_paquete(ok ? PLACA_PLAN_RESPUESTA_OK : PLACA_PLAN_ERROR);
                 }
                 else{
-                    resp = crear_paquete(ok ? PLACA_CORE_ESCRITURA_OK : PLACA_CORE_ERROR);
+                    resp = crear_paquete(ok ? PLACA_CORE_ESCRITURA_OK : PLACA__ERROR);
                 }
 
                 responder(socket_cliente,resp);
