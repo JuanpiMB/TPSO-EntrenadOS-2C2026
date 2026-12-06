@@ -1,6 +1,12 @@
-#ifndef CONSOLA_STORAGE_H_
-#define CONSOLA_STORAGE_H_
+#ifndef CONSOLA_H_
+#define CONSOLA_H_
 
-void* hilo_consola_storage(void* arg);
+#include <utilsStorage/configStorage.h>
+#include <fs/filesystem.h>
+#include <fs/FAT.h>
+#include <readline/readline.h>
+#include <readline/history.h>
 
-#endif
+void* iniciar_consola(void* arg);
+
+#endif /* CONSOLA_H_ */
