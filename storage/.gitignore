@@ -17,7 +17,3 @@ obj/
 !.vscode/launch.json
 !.vscode/settings.json
 !.vscode/tasks.json
-
-# Commons y CSpec
-cspec/
-so-commons-library/

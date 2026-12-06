@@ -92,11 +92,11 @@ void* atender_cliente(void* arg) {
                 valores = recibir_paquete(socket_cliente);
                 list_destroy_and_destroy_elements(valores, free);
                 resp = crear_paquete(HANDSHAKE_OK);
-                agregar_a_paquete(resp, &configPLACA->tam_pagina, sizeof(int));
+                agregar_a_paquete(resp, &(configPLACA->tam_pagina), sizeof(int));
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
                 log_info(loggerPLACA, "## Módulo: Core");
-                log_debug(loggerPLACA, "Tam Pagina enviado: %d", configPLACA->tam_pagina);
+                log_info(loggerPLACA, "Tam Pagina enviado: %d", configPLACA->tam_pagina);
                 break;
             }
             case PLAN_PLACA_CREAR_JOB:{
@@ -105,7 +105,7 @@ void* atender_cliente(void* arg) {
                 jid = *(uint32_t*) list_get(valores, 0);
                 char* path = (char*) list_get(valores, 1);
                 
-                uint32_t jidref = crear_job(jid,path);
+                int32_t jidref = crear_job(jid,path);
                 
                 list_destroy_and_destroy_elements(valores, free);
 
@@ -278,7 +278,7 @@ void* atender_cliente(void* arg) {
                     resp = crear_paquete(ok ? PLACA_PLAN_RESPUESTA_OK : PLACA_PLAN_ERROR);
                 }
                 else{
-                    resp = crear_paquete(ok ? PLACA_CORE_ESCRITURA_OK : PLACA_PLAN_ERROR);
+                    resp = crear_paquete(ok ? PLACA_CORE_ESCRITURA_OK : PLACA_CORE_ERROR);
                 }
 
                 responder(socket_cliente,resp);

@@ -14,6 +14,5 @@
 #include "ciclo.h"
  
 static bool esperar_handshake_ok(int sock);
-static void limpiar_interrupciones_pendiente(int socketInt);
 
 #endif /* MAIN_H_ */

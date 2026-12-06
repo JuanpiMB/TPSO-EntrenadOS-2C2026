@@ -1,5 +1,4 @@
 #include "main.h"
-#include "consola.h"
 void* atender_cliente(void* arg) {
     int socket_cliente = *((int*)arg);
     free(arg);
@@ -7,12 +6,6 @@ void* atender_cliente(void* arg) {
 
     while (conectado) {
         int cod = recibir_operacion(socket_cliente);
-
-        if (cod == -1) {
-            // El cliente se desconectó
-            log_info(loggerSTOR, "Cliente desconectado del socket %d", socket_cliente);
-            break;
-        }
         switch (cod) {
             case HANDSHAKE_PLANIFICADOR: {
                 int size_hs;
@@ -94,7 +87,7 @@ void* atender_cliente(void* arg) {
                 conectado = false;
                 break;
             default:
-                log_warning(loggerSTOR, "Código de operación desconocido recibido: %d", cod);                
+                log_warning(loggerSTOR, "Código de operación desconocido recibido: %d", cod);
                 break;
         }
     }
@@ -112,16 +105,12 @@ int main(int argc, char* argv[]) {
 
     // 2. Montar / Formatear el Filesystem
     iniciar_filesystem();
-    pthread_t hilo_consola;
-    int error_consola = pthread_create(&hilo_consola, NULL, hilo_consola_storage, NULL);
-    if (error_consola != 0) {
-        log_error(loggerSTOR, "No se pudo iniciar la consola local: %d", error_consola);
-        destruir_filesystem();
-        liberar_config();
-        return 1;
-    }
-    pthread_detach(hilo_consola);
-    // 3. Levantar servidor (atiende al Planificador)
+
+    // 3. Iniciar Journal y Recuperación ante fallas
+    iniciar_journal();
+    ejecutar_recuperacion_journal();
+
+    // 4. Levantar servidor (atiende al Planificador)
     int socketServidor = crearConexionServidor(configSTOR->puerto_escucha);
     log_info(loggerSTOR, "## Servidor escuchando en puerto %s", configSTOR->puerto_escucha);
 

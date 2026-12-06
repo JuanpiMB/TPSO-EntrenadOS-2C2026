@@ -58,12 +58,22 @@ t_list* recibir_paquete(int socket_cliente) {
     free(buffer);
     return valores;
 }
- 
+ //modifico esta funcio porque si cuando se llama a esta funcion, ese socket se cierra justo despues de mandar el opcode, vamos a quedar con basura en la
+ //pila o peor dejar un malloc gigant
 void* recibir_buffer(int* size, int socket_cliente) {
-    recv(socket_cliente, size, sizeof(int), MSG_WAITALL);
+    *size = 0;
+
+    if(recv(socket_cliente, size, sizeof(int), MSG_WAITALL) <= 0 || *size < 0 ){
+        *size = 0;
+        return NULL;
+    }
+    
     void* buffer = malloc(*size > 0 ? *size : 1);
-    if (*size > 0)
-        recv(socket_cliente, buffer, *size, MSG_WAITALL);
+    if(*size > 0 && recv(socket_cliente, buffer, *size, MSG_WAITALL) <= 0){
+        free(buffer);
+        *size = 0;
+        return NULL;
+    }
     return buffer;
 }
  

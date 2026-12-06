@@ -126,6 +126,7 @@ static void atender_core(t_core* core){
                 if (job_recibido == NULL){
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     enviar_op(core->socket, RESPUESTA_ERROR);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
 
@@ -162,7 +163,7 @@ static void atender_core(t_core* core){
             }
             case SYSCALL_FREE:{
                 uint32_t job_id = *(uint32_t*)list_get(args, 0);
-                int direccion = *(int*)list_get(args, 1);
+                uint32_t direccion = *(int*)list_get(args, 1);
 
                 pthread_mutex_lock(&mutex_estados);
                 t_job* job_recibido = buscar_job_por_id(job_id);
@@ -171,6 +172,7 @@ static void atender_core(t_core* core){
                 if (job_recibido == NULL){
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     enviar_op(core->socket, RESPUESTA_ERROR);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
 
@@ -220,6 +222,7 @@ static void atender_core(t_core* core){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     free(nombre_archivo);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
                 job_recibido->cant_syscalls++;
@@ -250,6 +253,7 @@ static void atender_core(t_core* core){
                 if (job_recibido == NULL){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
                 job_recibido->cant_syscalls++;
@@ -280,6 +284,7 @@ static void atender_core(t_core* core){
                 if (job_recibido == NULL){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
                 job_recibido->cant_syscalls++;
@@ -312,6 +317,7 @@ static void atender_core(t_core* core){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     free(nombre_checkpoint);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
                 job_recibido->cant_syscalls++;
@@ -346,6 +352,7 @@ static void atender_core(t_core* core){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     free(nombre_checkpoint);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
                 job_recibido->cant_syscalls++;
@@ -378,6 +385,7 @@ static void atender_core(t_core* core){
                     pthread_mutex_unlock(&mutex_estados);
                     log_warning(loggerPLAN, "El job de id %u no existe", job_id);
                     free(nombre_checkpoint);
+                    list_destroy_and_destroy_elements(args, free);
                     break;
                 }
                 job_recibido->cant_syscalls++;

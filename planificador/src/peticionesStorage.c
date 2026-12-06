@@ -57,26 +57,6 @@ void* enviar_cargar_checkpoint_storage(char* nombre_checkpoint, uint32_t* tamano
     return retorno;
 }
 
-void ejecutar_report(t_servicio* servicio){
-    FILE* archivo = fopen(configPLAN->path_reportes, "a"); // a: append
-
-    for (int i = 0; i < list_size(servicio->tramos); i++){
-        t_tramo* tramo = list_get(servicio->tramos, i);
-        void* buffer = placa_leer_memoria(servicio->jid, tramo->direccion_fisica, tramo->tamano);
-
-        log_info(loggerPLAN, "## (%u) - Escribiendo reporte en: %s", servicio->jid, configPLAN->path_reportes);
-        // el de arriba escribe en el logger del planificador, y el de abajo escribe en el archivo, pide ambas el enunciado
-        fprintf(archivo, "## (%u) - ", servicio->jid);
-
-        for (int j = 0 ; j < tramo->tamano ; j++){
-            fprintf(archivo, "%02X", ((uint8_t*)buffer)[j]);
-        }
-        fprintf(archivo, "\n");
-        free(buffer);
-    }
-
-    fclose(archivo);
-}
 
 // FINALIZACION
 void destruir_peticion(void* elem){
@@ -92,11 +72,11 @@ void destruir_peticion(void* elem){
 
 static void finalizar_peticion(t_peticion_storage* peticion){
     placa_solicitar(PLAN_PLACA_DESLOCK_PAGINAS, peticion->jid, NULL, -1);
-    log_info(loggerPLAN, "## (%u) Envio de desloqueo de paginas", peticion->nombre_checkpoint);
+    log_info(loggerPLAN, "## (%s) Envio de desloqueo de paginas", peticion->nombre_checkpoint);
 
     finalizar_cola_bloq(peticion->nombre_checkpoint, peticion->jid);
 
-    destruir_servicio(peticion);
+    destruir_peticion(peticion);
 }
 
 // EJECUCION DE PETICIONES A STORAGE
@@ -176,7 +156,7 @@ void* hilo_storage(void* arg){
         } else {
             pthread_mutex_lock(&mutex_estados);
             t_job* job = buscar_job_por_id(peticion->jid);
-            cambiar_estado_locked(job, JOB_BLOCK);
+            cambiar_estado_locked(job, JOB_EXIT);
             pthread_mutex_unlock(&mutex_estados);
         }
     }
