@@ -95,7 +95,7 @@ bool mmu_leer_uint32(int socketPlaca, uint32_t jid, uint32_t dir_logica, uint32_
  
         int op;
         void* buf = recibir_respuesta_placa(socketPlaca, &op);
-        if (op != PLACA_CORE_DATOS || buf != NULL){
+        if (op != PLACA_CORE_DATOS || buf == NULL){
             log_error(loggerCORE, "## JID: %u - Error al leer en Placa(op: %d).", jid, op);
             free(buf);
             list_destroy_and_destroy_elements(pares, free);
@@ -143,6 +143,7 @@ bool mmu_escribir_uint32(int socketPlaca, uint32_t jid, uint32_t dir_logica, uin
         if(op!= PLACA_CORE_ESCRITURA_OK){
             log_error(loggerCORE, "## JID: %u - Error al escribir en Placa (op: %d)", jid, op);
             list_destroy_and_destroy_elements(pares, free);
+            return false;
         }
         enviados += par->tamanio;   
     }

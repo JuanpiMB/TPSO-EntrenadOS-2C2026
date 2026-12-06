@@ -28,10 +28,28 @@ void inicializar_jobs(void) {
 
 static t_list* cargar_instrucciones(const char* nombre_archivo) {
     char* base = configPLACA->path_instrucciones;
-    char* ruta = string_from_format("%s%s%s", base,
-                     string_ends_with(base, "/") ? "" : "/", nombre_archivo);
+    char* ruta = NULL;
+
+    if(nombre_archivo[0] == '/'){
+        ruta = strdup(nombre_archivo);
+    }else{
+        ruta = string_from_format("%s%s%s", base,
+                                  string_ends_with(base, "/") ? "" : "/", nombre_archivo);
+    }
 
     FILE* f = fopen(ruta, "r");
+
+    if (f == NULL && nombre_archivo[0] == '/') {
+        const char* subruta = strstr(nombre_archivo, "/scripts/");
+        if (subruta != NULL) {
+            subruta += strlen("/scripts/");
+            free(ruta);
+            ruta = string_from_format("%s%s%s", base,
+                                      string_ends_with(base, "/") ? "" : "/", subruta);
+            f = fopen(ruta, "r");
+        }
+    }
+
     if (f == NULL) {
         log_error(loggerPLACA, "No se pudo abrir el archivo de instrucciones: %s", ruta);
         free(ruta);

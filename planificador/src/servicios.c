@@ -111,22 +111,29 @@ void ejecutar_labeler(t_servicio* servicio){
 
 void ejecutar_report(t_servicio* servicio){
     FILE* archivo = fopen(configPLAN->path_reportes, "a"); // a: append
+    if (archivo == NULL){
+        log_error(loggerPLAN, "No se pudo abrir el archivo de reportes: %s", configPLAN->path_reportes);
+        return;
+    }
+
+    log_info(loggerPLAN, "## (%u) - Escribiendo reporte en: %s", servicio->jid, configPLAN->path_reportes);
+    fprintf(archivo, "## (%u) - ", servicio->jid);
 
     for (int i = 0; i < list_size(servicio->tramos); i++){
         t_tramo* tramo = list_get(servicio->tramos, i);
         void* buffer = placa_leer_memoria(servicio->jid, tramo->direccion_fisica, tramo->tamano);
-
-        log_info(loggerPLAN, "## (%u) - Escribiendo reporte en: %s", servicio->jid, configPLAN->path_reportes);
-        // el de arriba escribe en el logger del planificador, y el de abajo escribe en el archivo, pide ambas el enunciado
-        fprintf(archivo, "## (%u) - ", servicio->jid);
+        if (buffer == NULL){
+            log_error(loggerPLAN, "No se pudo leer memoria física %u del Job %u para reporte", tramo->direccion_fisica, servicio->jid);
+            break;
+        }
 
         for (int j = 0 ; j < tramo->tamano ; j++){
             fprintf(archivo, "%02X", ((uint8_t*)buffer)[j]);
         }
-        fprintf(archivo, "\n");
         free(buffer);
     }
 
+    fprintf(archivo, "\n");
     fclose(archivo);
 }
 
