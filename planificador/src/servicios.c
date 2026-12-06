@@ -43,7 +43,7 @@ void destruir_servicio(void* elem){
 
 static void finalizar_servicio(t_servicio* servicio, const char* nombre_servicio){
     placa_solicitar(PLAN_PLACA_DESLOCK_PAGINAS, servicio->jid, NULL, -1);
-    log_info(loggerPLAN, "## (%u) Envio de desloqueo de paginas", servicio->jid);
+    log_info(loggerPLAN, "## (%u) - Deslockeo de páginas", servicio->jid);
 
     finalizar_cola_bloq(nombre_servicio, servicio->jid);
 
@@ -143,7 +143,7 @@ void* hilo_labeler(void* arg){
     (void)arg;
     while(1){
         t_servicio* servicio = cola_bloq_desencolar(&cola_labeler);
-        log_info(loggerPLAN, "## (%u) - Inicia labeler...", servicio->jid);
+        log_info(loggerPLAN, "## (%u) inicia labeler", servicio->jid);
         ejecutar_labeler(servicio);
         finalizar_servicio(servicio, "Labeler");    
     }
@@ -154,7 +154,7 @@ void* hilo_loader(void* arg){
     (void)arg;
     while (1){
         t_servicio* servicio = cola_bloq_desencolar(&cola_loader);
-        log_info(loggerPLAN, "## (%u) - Inicia loader...", servicio->jid);
+        log_info(loggerPLAN, "## (%u) inicia loader", servicio->jid);
         ejecutar_loader(servicio);
         finalizar_servicio(servicio, "Loader");
     }
@@ -165,7 +165,7 @@ void* hilo_logger(void* arg){
     (void)arg;
     while(1){
         t_servicio* servicio = cola_bloq_desencolar(&cola_logger);
-        log_info(loggerPLAN, "## (%u) - Inicia logger...", servicio->jid);
+        log_info(loggerPLAN, "## (%u) inicia logger", servicio->jid);
         ejecutar_report(servicio);
         finalizar_servicio(servicio, "Logger");
     }

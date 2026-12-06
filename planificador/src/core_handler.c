@@ -39,7 +39,6 @@ void* atender_cliente(void* arg){
     switch(op){
         case HANDSHAKE_CORE:{
             int id = *(int*)list_get(args, 0);
-            log_info(loggerPLAN, "Modulo : Core %d", id);//de testeo
             list_destroy_and_destroy_elements(args, free);
 
             t_core* core = malloc(sizeof(t_core));
@@ -56,7 +55,7 @@ void* atender_cliente(void* arg){
             pthread_mutex_unlock(&mutex_estados);
 
             enviar_op(sock, HANDSHAKE_OK);
-            log_info(loggerPLAN, "Modulo : Core");
+            log_info(loggerPLAN, "## Módulo: Core %d", id);
             atender_core(core);
             break;
         }

@@ -1,8 +1,10 @@
 #include "main.h"
+
 void* atender_cliente(void* arg) {
     int socket_cliente = *((int*)arg);
     free(arg);
     bool conectado = true;
+    bool conexion_es_planificador = false;
 
     while (conectado) {
         int cod = recibir_operacion(socket_cliente);
@@ -16,6 +18,7 @@ void* atender_cliente(void* arg) {
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
                 log_info(loggerSTOR, "## Módulo: Planificador");
+                conexion_es_planificador = true;
                 break;
             }
             case PLAN_STOR_GUARDAR_CHECKPOINT: {
@@ -83,7 +86,12 @@ void* atender_cliente(void* arg) {
                 break;
             }
             case -1:
-                log_info(loggerSTOR, "Planificador desconectado");
+                if (conexion_es_planificador){
+                    log_info(loggerSTOR, "Planificador desconectado");
+                    conexion_es_planificador = false;
+                } else {
+                    log_info(loggerSTOR, "Cliente desconectado sin handshake");
+                }
                 conectado = false;
                 break;
             default:
@@ -94,6 +102,7 @@ void* atender_cliente(void* arg) {
     liberar_conexion(socket_cliente);
     return NULL;
 }
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         printf("Uso: %s <config>\n", argv[0]);

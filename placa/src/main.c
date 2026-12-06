@@ -114,7 +114,7 @@ void* atender_cliente(void* arg) {
                     resp = crear_paquete(PLACA_PLAN_RESPUESTA_OK);
                 }
                 else{
-                    log_warning(loggerPLACA, "No se pudo crar job %d", jid);
+                    log_warning(loggerPLACA, "No se pudo crear job %d", jid);
                     resp = crear_paquete(PLACA_PLAN_ERROR);
                 }
                 

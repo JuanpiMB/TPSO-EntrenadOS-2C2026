@@ -159,7 +159,6 @@ int main(int argc, char* argv[]){
     pthread_detach(hilo_log);
     pthread_detach(hilo_str);
 
-    printf("argc=%d, path=%s\n", argc, argv[2]);
     fflush(stdout);
     t_job* job = crear_job(argv[2]);
     

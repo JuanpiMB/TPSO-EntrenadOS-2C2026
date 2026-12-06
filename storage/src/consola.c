@@ -14,14 +14,27 @@ static int hex_a_bytes(const char* hex_str, uint8_t* buffer, int max_bytes) {
 static void comando_info(void) {
     pthread_mutex_lock(&fs->mutex_fs);
     t_superbloque* sb = get_superbloque();
+
+    t_directorio_entry* dir = get_tabla_directorio();
+    uint32_t max_entradas = cant_max_entradas_directorio();
+    int archivos_encontrados = 0;
+    for (uint32_t i = 0; i < max_entradas; i++) {
+        if (dir[i].estado == 1) archivos_encontrados++;
+    }
+
     printf("\n=== INFORMACION DEL SUPERBLOQUE ===\n");
-    printf("Firma (Magic):        %.*s\n", FS_MAGIC_LEN, sb->magic_number);
-    printf("Tamaño de Bloque:     %u bytes\n", sb->tam_bloque);
-    printf("Cantidad de Bloques:  %u\n", sb->cant_bloques);
-    printf("Bloques Directorio:   %u\n", sb->bloques_directorio);
-    printf("Bloques FAT:          %u\n", fs->bloques_fat);
-    printf("Bloque Inicio Datos:  %u\n", fs->bloque_inicio_datos);
-    printf("Bloques Datos Libres: %u\n", fat_contar_bloques_libres());
+    printf("Firma (Magic):             %.*s\n", FS_MAGIC_LEN, sb->magic_number);
+    printf("Tamaño de Bloque:          %u bytes\n", sb->tam_bloque);
+    printf("Cantidad de Bloques:       %u\n", sb->cant_bloques);
+    printf("Bloques Directorio:        %u\n", sb->bloques_directorio);
+    printf("Entradas Directorio:       %d ocupadas / %u totales\n", archivos_encontrados, max_entradas);
+    printf("Bloques FAT:               %u\n", fs->bloques_fat);
+    printf("Bloque Inicio Datos:       %u\n", fs->bloque_inicio_datos);
+    printf("Bloques Datos Libres:      %u / %u\n", fat_contar_bloques_libres(), fs->cant_bloques_datos);
+    printf("Rango de FAT:              %u hasta %u\n", fs->bloque_inicio_fat, (fs->bloque_inicio_directorio - 1));
+    printf("Rango de Directorio:       %u hasta %u\n", fs->bloque_inicio_directorio, (fs->bloque_inicio_datos - 1));
+    printf("Rango de Datos:            %u hasta %u\n", fs->bloque_inicio_datos, (sb->cant_bloques - 1));
+    printf("Tamaño total del volumen:  %zu bytes\n", fs->tamanio_total);
     printf("===================================\n\n");
     pthread_mutex_unlock(&fs->mutex_fs);
 }

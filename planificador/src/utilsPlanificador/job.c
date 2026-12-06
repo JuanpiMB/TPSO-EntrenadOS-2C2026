@@ -151,11 +151,13 @@ bool placa_solicitar_alloc(uint32_t job_id, int tamanio, uint32_t* direccion_ret
             t_list* paquete = recibir_paquete(placa->socket);
             
             if (resultado_operacion == PLACA_PLAN_RESPUESTA_DATOS){
-                
                 direccion_paquete = *(uint32_t*)list_get(paquete, 0);
                 *direccion_retorno = direccion_paquete;
                 exito = true;
-            } else log_error(loggerPLAN, "## (%u) - Respuesta inesperada de la Placa al ALLOC: op %d", job_id, resultado_operacion);
+            } else if (resultado_operacion == PLACA_PLAN_SIN_ESPACIO){
+                log_warning (loggerPLAN, "## (%u) - Placa no dispone del espacio solicitado de %d bytes", job_id, tamanio);
+            } 
+            else log_error(loggerPLAN, "## (%u) - Respuesta inesperada de la Placa al ALLOC: op %d", job_id, resultado_operacion);
             
             list_destroy_and_destroy_elements(paquete, free);
         }

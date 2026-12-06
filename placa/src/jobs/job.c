@@ -191,7 +191,10 @@ void finalizar_job(uint32_t jid) {
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
     
     t_job* job = buscar_job(jid);
-    if (job == NULL) return -1;
+    if (job == NULL){
+        log_error(loggerPLACA, "## JID: %u Job inexistente", jid);
+        return -1;
+    } 
 
 
     uint32_t cant_paginas_nuevas = (tamanio + configPLACA->tam_pagina - 1) / configPLACA->tam_pagina;
@@ -203,6 +206,7 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
 
     if (!(offload_reservar_paginas(jid, pagina_inicio, cant_paginas_nuevas))) {        
         pthread_mutex_unlock(&job->mutex_tabla);
+        log_warning(loggerPLACA, "## JID: %u - Sin espacio en Offload para %u bytes, necesarias %u paginas", jid, tamanio, cant_paginas_nuevas);
         return -1;
     }
     
@@ -212,6 +216,7 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
             offload_liberar_pagina(jid, pagina_inicio + i);
         }
         pthread_mutex_unlock(&job->mutex_tabla);
+        log_error(loggerPLACA, "## JID: %u - Sin espacio para la tabla de paginas, al solicitar reservar un total de %u paginas", jid, total_paginas);
         return -1;
     }
     job->tabla_paginas = nueva_tabla;
@@ -549,16 +554,20 @@ uint32_t cantidad_jobs(void) {
 
 void listar_jobs(void) {
     pthread_mutex_lock(&mutex_jobs);
-    for (int j = 0; j < list_size(jobs); j++) {
-        t_job* job = list_get(jobs, j);
-        pthread_mutex_lock(&job->mutex_tabla);
-        uint32_t res = 0, tot = 0;
-        for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
-            if (job->tabla_paginas[i].presente) res++;
-            if (job->tabla_paginas[i].asignada) tot++;
+    if (list_size(jobs) == 0){
+        printf("No hay Jobs registrados.\n");
+    } else {
+        for (int j = 0; j < list_size(jobs); j++) {
+            t_job* job = list_get(jobs, j);
+            pthread_mutex_lock(&job->mutex_tabla);
+            uint32_t res = 0, tot = 0;
+            for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
+                if (job->tabla_paginas[i].presente) res++;
+                if (job->tabla_paginas[i].asignada) tot++;
+            }
+            printf("JID: %u | Residentes: %u | Totales: %u\n", job->jid, res, tot);
+            pthread_mutex_unlock(&job->mutex_tabla);
         }
-        printf("JID: %u | Residentes: %u | Totales: %u\n", job->jid, res, tot);
-        pthread_mutex_unlock(&job->mutex_tabla);
     }
     pthread_mutex_unlock(&mutex_jobs);
 }
