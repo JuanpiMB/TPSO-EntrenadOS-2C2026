@@ -2,101 +2,21 @@
 #include "planificador.h"
 #include "utilsPlanificador/job.h"
 #include "core_handler.h"
- 
-/*void* atender_cliente(void* arg){
-    int socket_cliente = *((int*)arg);
-    free(arg);
- 
-    op_code cod = recibir_operacion(socket_cliente);
-    t_paquete* resp;
- 
-    switch (cod) {
-        case HANDSHAKE_CORE:
-            resp = crear_paquete(HANDSHAKE_OK);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            log_info(loggerPLAN, "## Módulo: Core");
-            break;
- 
-        default:
-            log_warning(loggerPLAN, "Conexión desconocida - op: %d", cod);
-            resp = crear_paquete(HANDSHAKE_ERROR);
-            enviar_paquete(resp, socket_cliente);
-            eliminar_paquete(resp);
-            break;
+#include <signal.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t finalizar = 0;
+static int socketServidor = -1;
+
+static void manejar_senal(int sig) {
+    (void)sig;
+    finalizar = 1;
+    if (socketServidor != -1) {
+        close(socketServidor);
+        socketServidor = -1;
     }
- 
-    return NULL;
 }
-
  
-int main(int argc, char* argv[]) {
-    if (argc < 3) {
-        printf("Uso: %s <config> <path_job_inicial>\n", argv[0]);
-        return 1;
-    }
- 
-    // 1. Config y logger
-    iniciar_config(argv[1]);
-    log_info(loggerPLAN, "## Planificador iniciando...");
-    log_info(loggerPLAN, "## Job inicial: %s", argv[2]);
-    char* path = argv[2];
- 
-    // 2. Conectarse a la Placa
-    int socketPlaca = crearConexionCliente(configPLAN->ip_placa, configPLAN->puerto_placa);
-    t_paquete* hsPlaca = crear_paquete(HANDSHAKE_PLANIFICADOR);
-    enviar_paquete(hsPlaca, socketPlaca);
-    eliminar_paquete(hsPlaca);
- 
-    int respPlaca = recibir_operacion(socketPlaca);
-    t_list*valores = recibir_paquete(socketPlaca);
-    free(valores);
-    if (respPlaca == HANDSHAKE_OK) {
-        log_info(loggerPLAN, "## Módulo: Placa");
-        enviar_crear_job(socketPlaca,1,path);
-        
-
-    } else {
-        log_error(loggerPLAN, "Error al conectarse a la Placa");
-        return 1;
-    }
- 
-    // 3. Conectarse al Storage
-    int socketStorage = crearConexionCliente(configPLAN->ip_storage, configPLAN->puerto_storage);
-    t_paquete* hsStorage = crear_paquete(HANDSHAKE_PLANIFICADOR);
-    enviar_paquete(hsStorage, socketStorage);
-    eliminar_paquete(hsStorage);
- 
-    int respStorage = recibir_operacion(socketStorage);
-    valores = recibir_paquete(socketStorage);
-    free(valores);
-    if (respStorage == HANDSHAKE_OK) {
-        log_info(loggerPLAN, "## Módulo: Storage");
-    } else {
-        log_error(loggerPLAN, "Error al conectarse al Storage");
-        return 1;
-    }
- 
-    // 4. Levantar servidor para Cores
-    int socketServidor = crearConexionServidor(configPLAN->puerto_escucha);
-    log_info(loggerPLAN, "## Servidor escuchando en puerto %s", configPLAN->puerto_escucha);
- 
-    // 5. Aceptar conexiones (loop infinito, un hilo por Core)
-    while (1) {
-        int cliente = esperarCliente(socketServidor);
-        int* clientePtr = malloc(sizeof(int));
-        *clientePtr = cliente;
- 
-        pthread_t hilo;
-        pthread_create(&hilo, NULL, atender_cliente, clientePtr);
-        pthread_detach(hilo);
-    }
- 
-    liberar_config();
-    return 0;
-}
- */
-
 static int conectar_y_handshake(char* ip, char* puerto, char* nombre_modulo){
     int sock = crearConexionCliente(ip, puerto);
     enviar_op(sock, HANDSHAKE_PLANIFICADOR);
@@ -119,7 +39,7 @@ int main(int argc, char* argv[]){
     if(argc < 3){
         printf("Uso: %s <config> <path_job_inicial>\n", argv[0]);
         return 1;
-    }
+    }   
 
     iniciar_config(argv[1]);
     iniciar_planificador();
@@ -154,10 +74,6 @@ int main(int argc, char* argv[]){
     pthread_create(&hilo_lbl, NULL, hilo_labeler, NULL);
     pthread_create(&hilo_log, NULL, hilo_logger, NULL);
     pthread_create(&hilo_str, NULL, hilo_storage, NULL);
-    pthread_detach(hilo_ldr);
-    pthread_detach(hilo_lbl);
-    pthread_detach(hilo_log);
-    pthread_detach(hilo_str);
 
     fflush(stdout);
     t_job* job = crear_job(argv[2]);
@@ -167,7 +83,7 @@ int main(int argc, char* argv[]){
         return -1;
     }
     
-    while(1){
+    while(!finalizar){
         int cliente = esperarCliente(socketServidor);
         if (cliente == -1) {
             log_error(loggerPLAN, "Error al aceptar cliente");
@@ -182,5 +98,23 @@ int main(int argc, char* argv[]){
         pthread_detach(hilo);
     }
 
+    pthread_cancel(hilo_largo);
+    pthread_cancel(hilo_corto);
+    pthread_cancel(hilo_ldr);
+    pthread_cancel(hilo_lbl);
+    pthread_cancel(hilo_log);
+    pthread_cancel(hilo_str);
+
+    pthread_join(hilo_largo, NULL);
+    pthread_join(hilo_corto, NULL);
+    pthread_join(hilo_ldr, NULL);
+    pthread_join(hilo_lbl, NULL);
+    pthread_join(hilo_log, NULL);
+    pthread_join(hilo_str, NULL);
+
+    destruir_planificador();
+    liberar_config();
+
+    return 0;
 }
     

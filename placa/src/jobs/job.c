@@ -26,6 +26,44 @@ void inicializar_jobs(void) {
     pthread_mutex_unlock(&mutex_jobs);
 }
 
+static void destruir_job_elemento(void* elem){
+    t_job* job = (t_job*) elem;
+    if(job == NULL) return;
+
+    list_destroy_and_destroy_elements(job->asignaciones, free);
+
+    pthread_mutex_lock(&job->mutex_tabla);
+    for(uint32_t i = 0 ; i < job->cantidad_paginas ; i++){
+        t_entrada_pagina* entrada = &job->tabla_paginas[i];
+        if(entrada->presente && entrada->numero_marco >= 0){
+            liberar_marco((uint32_t) entrada->numero_marco);
+        }
+
+        offload_liberar_pagina(job->jid, i);
+    }
+
+    pthread_mutex_unlock(&job->mutex_tabla);
+    pthread_mutex_destroy(&job->mutex_tabla);
+
+    free(job->tabla_paginas);
+    free(job->path_pseudocodigo);
+    list_destroy_and_destroy_elements(job->instrucciones, free);
+    free(job);
+}
+
+void destruir_jobs(){
+    pthread_mutex_lock(&mutex_jobs);
+    if(jobs != NULL){
+        list_destroy_and_destroy_elements(jobs, destruir_job_elemento);
+        jobs = NULL;
+    }
+
+    pthread_mutex_unlock(&mutex_jobs);
+    pthread_mutex_destroy(&mutex_jobs);
+    pthread_mutex_destroy(&mutex_contador);
+
+}
+
 static t_list* cargar_instrucciones(const char* nombre_archivo) {
     char* base = configPLACA->path_instrucciones;
     char* ruta = NULL;

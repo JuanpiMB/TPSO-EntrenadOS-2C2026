@@ -183,6 +183,9 @@ static void comando_write(char* nombre, char* hexa_content) {
 }
 
 void* iniciar_consola(void* arg) {
+    (void)arg;
+    rl_catch_signals = 0; // Permite que SIGINT (Ctrl+C) llegue al handler del proceso
+
     char* linea;
     while ((linea = readline("STORAGE> ")) != NULL) {
         if (strlen(linea) > 0) {
@@ -201,6 +204,7 @@ void* iniciar_consola(void* arg) {
                 comando_rm(arg1);
             } else if (strcasecmp(comando, "EXIT") == 0) {
                 free(linea);
+                raise(SIGINT); // destraba el accept() del hilo principal para poder cerrar y que no queden bloques still reachable (memory leaks)
                 break;
             } else {
                 printf("Comando no reconocido. Comandos válidos: INFO, LS, CAT <archivo> <cant>, WRITE <archivo> <hex>, RM <archivo>, EXIT\n");

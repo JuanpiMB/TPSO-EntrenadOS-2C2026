@@ -42,6 +42,7 @@ int32_t crear_job(uint32_t jid, const char* path_pseudocodigo);
 t_job* buscar_job(uint32_t jid);
 t_job* buscar_job_sin_lock(uint32_t jid);
 void finalizar_job(uint32_t jid);
+void destruir_jobs();
 
 //instrucciones
 char* obtener_instruccion(uint32_t jid, uint32_t pc);
