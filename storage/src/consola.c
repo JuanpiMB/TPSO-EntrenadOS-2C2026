@@ -103,83 +103,27 @@ static void comando_cat(char* nombre, int cant_bytes) {
 
 // 4. Comando RM <CheckpointName>: Borra un archivo
 static void comando_rm(char* nombre) {
-    pthread_mutex_lock(&fs->mutex_fs);
-    t_directorio_entry* dir = get_tabla_directorio();
-    uint32_t max_entradas = cant_max_entradas_directorio();
-    int idx = -1;
-    for (uint32_t i = 0; i < max_entradas; i++) {
-        if (dir[i].estado == 1 && strcmp(dir[i].nombre, nombre) == 0) {
-            idx = i;
-            break;
-        }
-    }
-    if (idx == -1) {
+    t_resp_operacion resultado = eliminar_checkpoint(nombre);
+    if (resultado == OP_EXITO) {
+        printf("Archivo '%s' eliminado correctamente.\n", nombre);
+    } else if (resultado == OP_ERROR_NO_EXISTE) {
         printf("Error: Archivo '%s' no encontrado para eliminar.\n", nombre);
-        pthread_mutex_unlock(&fs->mutex_fs);
-        return;
+    } else {
+        printf("Error: no se pudo eliminar '%s' (ver log).\n", nombre);
     }
-    // Liberar la cadena de bloques en la FAT
-    fat_liberar_cadena(dir[idx].primer_bloque);
-    // Liberar la entrada en el directorio
-    dir[idx].estado = 0;
-    memset(dir[idx].nombre, 0, sizeof(dir[idx].nombre));
-    dir[idx].tamanio = 0;
-    dir[idx].primer_bloque = 0;
-    printf("Archivo '%s' eliminado correctamente.\n", nombre);
-    pthread_mutex_unlock(&fs->mutex_fs);
 }
 
 // 5. Comando WRITE <CheckpointName> <hexaContent>: Crea o escribe hasta 20 bytes
 static void comando_write(char* nombre, char* hexa_content) {
-    pthread_mutex_lock(&fs->mutex_fs);
     uint8_t datos[20];
     int tamanio = hex_a_bytes(hexa_content, datos, 20);
-    t_directorio_entry* dir = get_tabla_directorio();
-    uint32_t max_entradas = cant_max_entradas_directorio();
-    int idx_existente = -1;
-    int idx_libre = -1;
-    for (uint32_t i = 0; i < max_entradas; i++) {
-        if (dir[i].estado == 1 && strcmp(dir[i].nombre, nombre) == 0) {
-            idx_existente = i;
-            break;
-        }
-        if (dir[i].estado == 0 && idx_libre == -1) {
-            idx_libre = i;
-        }
+
+    t_resp_operacion resultado = guardar_checkpoint(nombre, datos, tamanio);
+    if (resultado == OP_EXITO) {
+        printf("Archivo '%s' guardado exitosamente (%d bytes).\n", nombre, tamanio);
+    } else {
+        printf("Error: no se pudo guardar '%s' (ver log).\n", nombre);
     }
-    // Si ya existe, liberamos sus bloques viejos para reescribir
-    if (idx_existente != -1) {
-        fat_liberar_cadena(dir[idx_existente].primer_bloque);
-        idx_libre = idx_existente;
-    }
-    if (idx_libre == -1) {
-        printf("Error: El directorio está lleno.\n");
-        pthread_mutex_unlock(&fs->mutex_fs);
-        return;
-    }
-    // Calculamos cuántos bloques necesita (para <= 20 bytes suele ser 1 bloque)
-    uint32_t bloques_necesarios = (tamanio + configSTOR->tam_bloque - 1) / configSTOR->tam_bloque;
-    if (bloques_necesarios == 0) bloques_necesarios = 1;
-    t_list* bloques = fat_reservar_cadena(bloques_necesarios);
-    if (!bloques) {
-        printf("Error: No hay espacio libre en la FAT.\n");
-        pthread_mutex_unlock(&fs->mutex_fs);
-        return;
-    }
-    // Escribimos los datos en el primer bloque
-    uint32_t* primer_bloque = list_get(bloques, 0);
-    char buffer[configSTOR->tam_bloque];
-    memset(buffer, 0, sizeof(buffer));
-    memcpy(buffer, datos, tamanio);
-    escribir_bloque(*primer_bloque, buffer);
-    // Actualizamos la entrada en el directorio
-    dir[idx_libre].estado = 1;
-    strncpy(dir[idx_libre].nombre, nombre, sizeof(dir[idx_libre].nombre) - 1);
-    dir[idx_libre].tamanio = tamanio;
-    dir[idx_libre].primer_bloque = *primer_bloque;
-    printf("Archivo '%s' guardado exitosamente (%d bytes en bloque 0x%08X).\n", nombre, tamanio, *primer_bloque);
-    list_destroy_and_destroy_elements(bloques, free);
-    pthread_mutex_unlock(&fs->mutex_fs);
 }
 
 void* iniciar_consola(void* arg) {

@@ -17,16 +17,20 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
             idx_libre = i;
         }
     }
-    // Si ya existía, liberamos los bloques anteriores para reemplazarlos
+    // Si ya existía, guardamos su cadena para liberarla después del COMMIT
+    t_list* cadena_vieja = NULL;
     if (idx_existente != -1) {
-        fat_liberar_cadena(dir[idx_existente].primer_bloque);
+        cadena_vieja = fat_obtener_cadena(dir[idx_existente].primer_bloque);
         idx_libre = idx_existente;
+    } else {
+        cadena_vieja = list_create();
     }
 
     // Validación de directorio lleno
     if (idx_libre == -1) {
         log_error(loggerSTOR, "## ERROR - Directorio lleno al intentar guardar: %s", nombre);
         pthread_mutex_unlock(&fs->mutex_fs);
+        list_destroy_and_destroy_elements(cadena_vieja, free);
         return OP_ERROR_SIN_ESPACIO;
     }
 
@@ -35,9 +39,10 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
     if (bloques_necesarios == 0) bloques_necesarios = 1;
 
     // Validación de espacio en la FAT
-    t_list* bloques = fat_reservar_cadena(bloques_necesarios);
+    t_list* bloques = fat_elegir_bloques(bloques_necesarios, cadena_vieja);
     if (!bloques) {
         log_error(loggerSTOR, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", nombre);
+        list_destroy_and_destroy_elements(cadena_vieja, free);
         pthread_mutex_unlock(&fs->mutex_fs);
         return OP_ERROR_SIN_ESPACIO;
     }
@@ -51,6 +56,11 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
     // Anotar en el journal los enlaces de la FAT y el contenido de los bloques
     uint32_t bytes_restantes = tamanio;
     const uint8_t* ptr_datos = (const uint8_t*)datos;
+
+    for (int i = 0; i < list_size(cadena_vieja); i++) {
+        uint32_t nro_bloque = *((uint32_t*)list_get(cadena_vieja, i));
+        journal_registrar_op_fat(id_asiento, nro_bloque, FAT_ENTRY_FREE);
+    }
 
     for (int i = 0; i < list_size(bloques); i++) {
         uint32_t bloque_actual = *((uint32_t*)list_get(bloques, i));
@@ -73,6 +83,12 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
 
     journal_commitear_asiento(id_asiento);
 
+    // Liberar la cadena vieja
+    for (int i = 0; i < list_size(cadena_vieja); i++) {
+        uint32_t nro_bloque = *((uint32_t*)list_get(cadena_vieja, i));
+        fat_liberar_bloque(nro_bloque);
+    }
+
     // Escritura en el Filesystem real
     bytes_restantes = tamanio;
     ptr_datos = (const uint8_t*)datos;
@@ -88,7 +104,8 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
             ptr_datos += bytes_a_grabar;
             bytes_restantes -= bytes_a_grabar;
         }
-
+        uint32_t sig_bloque = (i + 1 < list_size(bloques)) ? *((uint32_t*)list_get(bloques, i + 1)) : FAT_ENTRY_EOF;
+        fat_asignar_siguiente(bloque_actual, sig_bloque);
         escribir_bloque(bloque_actual, buffer_bloque);
         log_info(loggerSTOR, "## Acceso Bloque - Checkpoint: %s - Bloque: %u", nombre, bloque_actual);
     }
@@ -104,6 +121,7 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
     log_info(loggerSTOR, "## Guardado Checkpoint: %s - Tamaño: %u completada", nombre, tamanio);
 
     list_destroy_and_destroy_elements(bloques, free);
+    list_destroy_and_destroy_elements(cadena_vieja, free);
     pthread_mutex_unlock(&fs->mutex_fs);
     return OP_EXITO;
 }
