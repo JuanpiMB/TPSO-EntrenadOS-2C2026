@@ -115,9 +115,9 @@ t_job* crear_job(char* path){
     return job;
 }
 
-void loguear_fin_job(t_job* job, const char* motivo) {
+static void loguear_fin_job(t_job* job, const char* motivo) {
     log_info(loggerPLAN,
-        "## (%u) Finalizó su ejecución con motivo de %s. Estadísticas: "
+        "## (%u) finalizó su ejecución con motivo de %s. Estadísticas: "
         "Tiempo total: %ld ms - Espera READY: %ld ms - Espera NEW: %ld ms - "
         "Memoria máx: %u - Syscalls: %u - Page Faults: %u - READY->EXEC: %u",
         job->jid, motivo,
@@ -127,6 +127,20 @@ void loguear_fin_job(t_job* job, const char* motivo) {
         job->cant_page_faults, job->cant_transiciones_ready_exec);
 }
 
+void finalizar_job(t_job* job, const char* motivo){
+    loguear_fin_job(job, motivo);
+    placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, job->jid, NULL, -1);
+    char* jid_str = string_itoa(job->jid);
+    pthread_mutex_lock(&mutex_estados);
+    list_remove_element(colas[JOB_EXIT], job);
+    dictionary_remove(diccionario_job, jid_str);
+    pthread_mutex_unlock(&mutex_estados);
+    list_destroy_and_destroy_elements(job->asignaciones_memoria, free);
+    free(job->path);
+    free(job);
+    free(jid_str);
+    sem_post(&sem_multiprogramacion);
+}
 
 // NO OLVIDARSE DE TOMAR EL MUTEX DE ESTADOS ANTES DE LLAMAR A ESTA FUNCION!!!!!!!
 t_job* buscar_job_por_id(int job_id){

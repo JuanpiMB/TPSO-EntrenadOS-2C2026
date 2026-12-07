@@ -516,20 +516,9 @@ static void procesar_devolucion(t_core* core, t_list* args){
     }
 
     if(termino){
-        if(motivo == MOTIVO_EXIT_JOB) loguear_fin_job(job, "EXIT");
-        else if(motivo == MOTIVO_PAGE_FAULT) loguear_fin_job(job, "ERROR_PAGE_FAULT");
-        else if(motivo == MOTIVO_ERROR_ALLOC) loguear_fin_job(job, "ERROR_ALLOC");
-        placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, jid, NULL, -1);
-        char* jid_str = string_itoa(job->jid);
-        pthread_mutex_lock(&mutex_estados);
-        list_remove_element(colas[JOB_EXIT], job);
-        dictionary_remove(diccionario_job, jid_str);
-        pthread_mutex_unlock(&mutex_estados);
-        list_destroy_and_destroy_elements(job->asignaciones_memoria, free);
-        free(job->path);
-        free(job);
-        free(jid_str);
-        sem_post(&sem_multiprogramacion);
+        if(motivo == MOTIVO_EXIT_JOB) finalizar_job(job, "EXIT");
+        else if(motivo == MOTIVO_PAGE_FAULT) finalizar_job(job, "ERROR_PAGE_FAULT");
+        else if(motivo == MOTIVO_ERROR_ALLOC) finalizar_job(job, "ERROR_ALLOC");
     }
     
 }
