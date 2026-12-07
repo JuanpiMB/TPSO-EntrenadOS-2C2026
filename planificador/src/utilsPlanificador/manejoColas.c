@@ -43,3 +43,9 @@ void finalizar_cola_bloq(const char* nombre_cola, uint32_t jid){
         sem_post(&sem_ready);
     }
 }
+
+void colas_bloq_destruir_estatica(t_cola_bloqueante* cola_bloqueante, void (*destructor_elem)(void*)){
+    queue_destroy_and_destroy_elements(cola_bloqueante->cola, destructor_elem);
+    pthread_mutex_destroy(&(cola_bloqueante->mutex_cola));
+    sem_destroy(&(cola_bloqueante->sem_cola));
+}

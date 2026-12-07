@@ -1,7 +1,20 @@
 #include "main.h"
 #include <strings.h>
 #include <signal.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t finalizar = 0;
+static int socketServidor = -1;
  
+static void manejar_senal(int sig) {
+    (void)sig;
+    finalizar = 1;
+    if (socketServidor != -1) {
+        close(socketServidor);
+        socketServidor = -1;
+    }
+}
+
 void* atender_cliente(void* arg);
 static void* consola(void* arg);
  
@@ -22,7 +35,15 @@ int main(int argc, char* argv[]) {
     inicializar_offload(configPLACA->path_offload, configPLACA->tam_offload, configPLACA->tam_pagina, configPLACA->retardo_offload);
     inicializar_jobs();
 
- 
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = manejar_senal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0; // Sin SA_RESTART para que accept() salga con EINTR
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
+
     // 3. Levantar servidor (atiende Planificador y Cores)
     int socketServidor = crearConexionServidor(configPLACA->puerto_escucha);
     log_info(loggerPLACA, "## Servidor escuchando en puerto %s", configPLACA->puerto_escucha);
@@ -30,12 +51,15 @@ int main(int argc, char* argv[]) {
 
     pthread_t hilo_consola;
     pthread_create(&hilo_consola, NULL, consola, NULL);
-    pthread_detach(hilo_consola);
 
     // 4. Aceptar conexiones
-    while (1) {
+    while (!finalizar) {
         
         int cliente = esperarCliente(socketServidor);
+        if(cliente<0){
+            if(finalizar) break;
+            continue;
+        }
         
         int* clientePtr = malloc(sizeof(int));        
         *clientePtr = cliente;
@@ -44,7 +68,11 @@ int main(int argc, char* argv[]) {
         pthread_create(&hilo, NULL, atender_cliente, clientePtr);
         pthread_detach(hilo);
     }
+
+    pthread_cancel(hilo_consola);
+    pthread_join(hilo_consola, NULL);
  
+    destruir_jobs();
     destruir_memoria();
     destruir_offload();
     liberar_config();
@@ -299,8 +327,10 @@ void* atender_cliente(void* arg) {
 }
 
 static void* consola(void* arg) {
+    (void)arg;
     char* linea = NULL;
     size_t cap = 0;
+    pthread_cleanup_push(free, linea);
     while (getline(&linea, &cap, stdin) != -1) {
         linea[strcspn(linea, "\r\n")] = '\0';
         if (strcasecmp(linea, "INFO") == 0) {
@@ -319,6 +349,6 @@ static void* consola(void* arg) {
             printf("Comando desconocido. Usar: INFO | TLS\n");
         }
     }
-    free(linea);
+    pthread_cleanup_pop(1);
     return NULL;
 }

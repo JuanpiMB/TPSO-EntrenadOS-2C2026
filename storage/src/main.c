@@ -1,4 +1,18 @@
 #include "main.h"
+#include "signal.h"
+
+static volatile sig_atomic_t servidor_activo = 1;
+static int socketServidorGlobal = -1;
+
+static void manejar_salida(int sig) {
+    (void)sig;
+    servidor_activo = 0;
+    if (socketServidorGlobal != -1) {
+        shutdown(socketServidorGlobal, SHUT_RDWR);
+        close(socketServidorGlobal);
+        socketServidorGlobal = -1;
+    }
+}
 
 void* atender_cliente(void* arg) {
     int socket_cliente = *((int*)arg);
@@ -119,6 +133,14 @@ int main(int argc, char* argv[]) {
     iniciar_journal();
     ejecutar_recuperacion_journal();
 
+    //para el cierre de socket servidor, destrabando esperarCliente() y que ejecute las funciones de limpieza antes de return 0
+    struct sigaction sa = {0};
+    sa.sa_handler = manejar_salida;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0; // Sin SA_RESTART: accept() y readline() salen con EINTR al recibir Ctrl+C
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
     // 4. Levantar servidor (atiende al Planificador)
     int socketServidor = crearConexionServidor(configSTOR->puerto_escucha);
     log_info(loggerSTOR, "## Servidor escuchando en puerto %s", configSTOR->puerto_escucha);
@@ -127,10 +149,15 @@ int main(int argc, char* argv[]) {
     pthread_t hilo_consola;
     pthread_create(&hilo_consola, NULL, iniciar_consola, NULL);
     pthread_detach(hilo_consola);
+    
 
     // 6. Bucle para aceptar conexiones de clientes
-    while (1) {
+    while (servidor_activo) {
         int cliente = esperarCliente(socketServidor);
+        if(cliente < 0){
+            if(!servidor_activo) break;
+            continue;
+        }
         int* clientePtr = malloc(sizeof(int));
         *clientePtr = cliente;
         pthread_t hilo;
@@ -138,6 +165,7 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo);
     }
     // Limpieza final de recursos
+    destruir_journal();
     destruir_filesystem();
     liberar_config();
     return 0;
