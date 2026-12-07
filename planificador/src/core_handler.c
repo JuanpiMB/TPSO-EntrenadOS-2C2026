@@ -568,8 +568,8 @@ static void desconectar_core(t_core* core){
     }
     if(core->socket_interrupt != -1) close(core->socket_interrupt);
     log_info(loggerPLAN, "## Core desconectado : %d", core->identificador);
-    // podriamos hacer un free(core), pero si llega a haber algun timer de quantum con su puntero podria generar algun fallo
-    // hay q resolver ese memory leak mas adelante
+    close(core->socket);
+    free(core);
 }
 
 static t_list* leer_tramos(t_list* args, int inicio_tramos, int cantidad){
