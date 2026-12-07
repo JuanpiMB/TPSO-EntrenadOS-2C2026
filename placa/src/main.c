@@ -5,7 +5,11 @@
 
 static volatile sig_atomic_t finalizar = 0;
 static int socketServidor = -1;
- 
+
+static void liberar_linea(void* arg) {
+    free(*(char**)arg);
+}
+
 static void manejar_senal(int sig) {
     (void)sig;
     finalizar = 1;
@@ -45,7 +49,7 @@ int main(int argc, char* argv[]) {
 
 
     // 3. Levantar servidor (atiende Planificador y Cores)
-    int socketServidor = crearConexionServidor(configPLACA->puerto_escucha);
+    socketServidor = crearConexionServidor(configPLACA->puerto_escucha);
     log_info(loggerPLACA, "## Servidor escuchando en puerto %s", configPLACA->puerto_escucha);
 
 
@@ -330,7 +334,7 @@ static void* consola(void* arg) {
     (void)arg;
     char* linea = NULL;
     size_t cap = 0;
-    pthread_cleanup_push(free, linea);
+    pthread_cleanup_push(liberar_linea, &linea);
     while (getline(&linea, &cap, stdin) != -1) {
         linea[strcspn(linea, "\r\n")] = '\0';
         if (strcasecmp(linea, "INFO") == 0) {
