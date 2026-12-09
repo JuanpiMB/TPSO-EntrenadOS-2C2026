@@ -33,7 +33,7 @@ void cambiar_estado_locked(t_job* job, t_estado_job nuevo){
         job->tiempo_espera_ready += tiempo_diferencia;
     }
 
-    log_info(loggerPLAN, "## <%u> Pasa del estado %s al estado %s", job->jid, estado_str(job->estado), estado_str(nuevo));
+    log_info(loggerPLAN, "## (%u) Pasa del estado %s al estado %s", job->jid, estado_str(job->estado), estado_str(nuevo));
 
     list_remove_element(colas[job->estado], job);  
     list_add(colas[nuevo], job);       
@@ -92,6 +92,7 @@ t_job* crear_job(char* path){
     job->path = strdup(path);
     job->estimacion_prox_rafaga = configPLAN->estimacion_inicial;
     job->tiempo_inicio = job->ultimo_cambio_estado = ahora_ms();
+    job->asignaciones_memoria = list_create();
 
     if (!placa_solicitar(PLAN_PLACA_CREAR_JOB, job->jid, job->path, -1)) {
         log_warning(loggerPLAN, "Error al crear el job de job id %u", job->jid);
@@ -114,9 +115,9 @@ t_job* crear_job(char* path){
     return job;
 }
 
-void loguear_fin_job(t_job* job, const char* motivo) {
+static void loguear_fin_job(t_job* job, const char* motivo) {
     log_info(loggerPLAN,
-        "## (%u) Finalizó su ejecución con motivo de %s. Estadísticas: "
+        "## (%u) finalizó su ejecución con motivo de %s. Estadísticas: "
         "Tiempo total: %ld ms - Espera READY: %ld ms - Espera NEW: %ld ms - "
         "Memoria máx: %u - Syscalls: %u - Page Faults: %u - READY->EXEC: %u",
         job->jid, motivo,
@@ -126,6 +127,20 @@ void loguear_fin_job(t_job* job, const char* motivo) {
         job->cant_page_faults, job->cant_transiciones_ready_exec);
 }
 
+void finalizar_job(t_job* job, const char* motivo){
+    loguear_fin_job(job, motivo);
+    placa_solicitar(PLAN_PLACA_FINALIZAR_JOB, job->jid, NULL, -1);
+    char* jid_str = string_itoa(job->jid);
+    pthread_mutex_lock(&mutex_estados);
+    list_remove_element(colas[JOB_EXIT], job);
+    dictionary_remove(diccionario_job, jid_str);
+    pthread_mutex_unlock(&mutex_estados);
+    list_destroy_and_destroy_elements(job->asignaciones_memoria, free);
+    free(job->path);
+    free(job);
+    free(jid_str);
+    sem_post(&sem_multiprogramacion);
+}
 
 // NO OLVIDARSE DE TOMAR EL MUTEX DE ESTADOS ANTES DE LLAMAR A ESTA FUNCION!!!!!!!
 t_job* buscar_job_por_id(int job_id){
@@ -150,11 +165,13 @@ bool placa_solicitar_alloc(uint32_t job_id, int tamanio, uint32_t* direccion_ret
             t_list* paquete = recibir_paquete(placa->socket);
             
             if (resultado_operacion == PLACA_PLAN_RESPUESTA_DATOS){
-                
                 direccion_paquete = *(uint32_t*)list_get(paquete, 0);
                 *direccion_retorno = direccion_paquete;
                 exito = true;
-            } else log_error(loggerPLAN, "## (%u) - Respuesta inesperada de la Placa al ALLOC: op %d", job_id, resultado_operacion);
+            } else if (resultado_operacion == PLACA_PLAN_SIN_ESPACIO){
+                log_warning (loggerPLAN, "## (%u) - Placa no dispone del espacio solicitado de %d bytes", job_id, tamanio);
+            } 
+            else log_error(loggerPLAN, "## (%u) - Respuesta inesperada de la Placa al ALLOC: op %d", job_id, resultado_operacion);
             
             list_destroy_and_destroy_elements(paquete, free);
         }
@@ -163,13 +180,13 @@ bool placa_solicitar_alloc(uint32_t job_id, int tamanio, uint32_t* direccion_ret
     return exito;
 }
 
-bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano, void* buffer){
+bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, uint32_t tamano, void* buffer){
     pthread_mutex_lock(&mutex_placa);
     t_paquete* paquete = crear_paquete(PLAN_PLACA_ESCRIBIR);
 
     agregar_a_paquete(paquete, &jid, sizeof(uint32_t));
     agregar_a_paquete(paquete, &direccion_fisica, sizeof(uint32_t));
-    agregar_a_paquete(paquete, &tamano, sizeof(int));
+    agregar_a_paquete(paquete, &tamano, sizeof(uint32_t));
     agregar_a_paquete(paquete, buffer, tamano); // buffer no va con & pq ya es un puntero
 
     enviar_paquete(paquete, placa->socket);
@@ -188,7 +205,7 @@ bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano,
         return false;
     }
 
-    log_info(loggerPLAN, "## (%u) - Escritura Dirección Física: %u Tamaño: %d", jid, direccion_fisica, tamano);
+    log_info(loggerPLAN, "## (%u) - Escritura Dirección Física: %u Tamaño: %u", jid, direccion_fisica, tamano);
     return true;
 }
 

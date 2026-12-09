@@ -5,6 +5,7 @@
 #include <utilsPlanificador/job.h>
 #include <planificador.h>
 #include <servicios.h>
+#include <utilsPlanificador/manejoColas.h>
 
 void* atender_cliente(void* arg);
 

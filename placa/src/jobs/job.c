@@ -26,12 +26,68 @@ void inicializar_jobs(void) {
     pthread_mutex_unlock(&mutex_jobs);
 }
 
+static void destruir_job_elemento(void* elem){
+    t_job* job = (t_job*) elem;
+    if(job == NULL) return;
+
+    list_destroy_and_destroy_elements(job->asignaciones, free);
+
+    pthread_mutex_lock(&job->mutex_tabla);
+    for(uint32_t i = 0 ; i < job->cantidad_paginas ; i++){
+        t_entrada_pagina* entrada = &job->tabla_paginas[i];
+        if(entrada->presente && entrada->numero_marco >= 0){
+            liberar_marco((uint32_t) entrada->numero_marco);
+        }
+
+        offload_liberar_pagina(job->jid, i);
+    }
+
+    pthread_mutex_unlock(&job->mutex_tabla);
+    pthread_mutex_destroy(&job->mutex_tabla);
+
+    free(job->tabla_paginas);
+    free(job->path_pseudocodigo);
+    list_destroy_and_destroy_elements(job->instrucciones, free);
+    free(job);
+}
+
+void destruir_jobs(){
+    pthread_mutex_lock(&mutex_jobs);
+    if(jobs != NULL){
+        list_destroy_and_destroy_elements(jobs, destruir_job_elemento);
+        jobs = NULL;
+    }
+
+    pthread_mutex_unlock(&mutex_jobs);
+    pthread_mutex_destroy(&mutex_jobs);
+    pthread_mutex_destroy(&mutex_contador);
+
+}
+
 static t_list* cargar_instrucciones(const char* nombre_archivo) {
     char* base = configPLACA->path_instrucciones;
-    char* ruta = string_from_format("%s%s%s", base,
-                     string_ends_with(base, "/") ? "" : "/", nombre_archivo);
+    char* ruta = NULL;
+
+    if(nombre_archivo[0] == '/'){
+        ruta = strdup(nombre_archivo);
+    }else{
+        ruta = string_from_format("%s%s%s", base,
+                                  string_ends_with(base, "/") ? "" : "/", nombre_archivo);
+    }
 
     FILE* f = fopen(ruta, "r");
+
+    if (f == NULL && nombre_archivo[0] == '/') {
+        const char* subruta = strstr(nombre_archivo, "/scripts/");
+        if (subruta != NULL) {
+            subruta += strlen("/scripts/");
+            free(ruta);
+            ruta = string_from_format("%s%s%s", base,
+                                      string_ends_with(base, "/") ? "" : "/", subruta);
+            f = fopen(ruta, "r");
+        }
+    }
+
     if (f == NULL) {
         log_error(loggerPLACA, "No se pudo abrir el archivo de instrucciones: %s", ruta);
         free(ruta);
@@ -57,21 +113,33 @@ static t_list* cargar_instrucciones(const char* nombre_archivo) {
 
 
 
-uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {    
+int32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {    
     if(path_pseudocodigo == NULL){
+        log_error(loggerPLACA, "## JID: %u - Path de pseudocodigo NULL", jid);
         return -1;
     }
     
     
     t_list* instrucciones = cargar_instrucciones(path_pseudocodigo);
+    if (instrucciones == NULL){        
+        log_error(loggerPLACA, "## JID: %u - No se pudo abrir pseudocódigo: %s", jid, path_pseudocodigo);
+        return -1;
+    }
+    
     pthread_mutex_lock(&mutex_jobs);
     if (buscar_job_sin_lock(jid) != NULL) {          // JID repetido
         pthread_mutex_unlock(&mutex_jobs);
+        log_error(loggerPLACA, "## JID: %u - JID duplicado", jid);
         list_destroy_and_destroy_elements(instrucciones, free);
         return -1;
     }
 
     t_job* job = malloc(sizeof(t_job));
+    if (job == NULL) {
+        pthread_mutex_unlock(&mutex_jobs);
+        list_destroy_and_destroy_elements(instrucciones, free);
+        return -1;
+    }
 
     job->jid = jid;
     job->path_pseudocodigo = strdup(path_pseudocodigo);
@@ -80,6 +148,7 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
     job->instrucciones = instrucciones;
     job->asignaciones = list_create();
     pthread_mutex_init(&job->mutex_tabla, NULL);
+
     list_add(jobs, job);
     pthread_mutex_unlock(&mutex_jobs);
     return jid;
@@ -87,9 +156,15 @@ uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo) {
 
 
 char* obtener_instruccion(uint32_t jid, uint32_t pc) {
-    t_job* job = buscar_job(jid);
-    if (job == NULL || pc >= (uint32_t) list_size(job->instrucciones)) return NULL;
-    return strdup(list_get(job->instrucciones, pc));   // no se modifica
+    pthread_mutex_lock(&mutex_jobs);
+    t_job* job = buscar_job_sin_lock(jid);
+    if (job == NULL || pc >= (uint32_t) list_size(job->instrucciones)){
+        pthread_mutex_unlock(&mutex_jobs);
+        return NULL;
+    }
+    char* instr = strdup(list_get(job->instrucciones, pc));
+    pthread_mutex_unlock(&mutex_jobs);
+    return instr;   // no se modifica
 }
 
 t_job* buscar_job(uint32_t jid) {
@@ -127,9 +202,10 @@ void finalizar_job(uint32_t jid) {
         return;
     }
     
+    list_destroy_and_destroy_elements(job->asignaciones, free);
     list_remove(jobs, index_a_eliminar);
+    
     pthread_mutex_unlock(&mutex_jobs);
-
     pthread_mutex_lock(&job->mutex_tabla);
 
     
@@ -153,7 +229,10 @@ void finalizar_job(uint32_t jid) {
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
     
     t_job* job = buscar_job(jid);
-    if (job == NULL) return -1;
+    if (job == NULL){
+        log_error(loggerPLACA, "## JID: %u Job inexistente", jid);
+        return -1;
+    } 
 
 
     uint32_t cant_paginas_nuevas = (tamanio + configPLACA->tam_pagina - 1) / configPLACA->tam_pagina;
@@ -165,6 +244,7 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
 
     if (!(offload_reservar_paginas(jid, pagina_inicio, cant_paginas_nuevas))) {        
         pthread_mutex_unlock(&job->mutex_tabla);
+        log_warning(loggerPLACA, "## JID: %u - Sin espacio en Offload para %u bytes, necesarias %u paginas", jid, tamanio, cant_paginas_nuevas);
         return -1;
     }
     
@@ -174,6 +254,7 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
             offload_liberar_pagina(jid, pagina_inicio + i);
         }
         pthread_mutex_unlock(&job->mutex_tabla);
+        log_error(loggerPLACA, "## JID: %u - Sin espacio para la tabla de paginas, al solicitar reservar un total de %u paginas", jid, total_paginas);
         return -1;
     }
     job->tabla_paginas = nueva_tabla;
@@ -202,13 +283,18 @@ int32_t asignar_espacio(uint32_t jid, uint32_t tamanio) {
     return (int32_t)(pagina_inicio * configPLACA->tam_pagina);
 }
 
-bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {
-    fprintf(stderr, "HASTA ACA ANDA \n");                 
+bool liberar_espacio(uint32_t jid, uint32_t direccion_logica) {             
     t_job* job = buscar_job(jid);
     if (job == NULL){
         log_warning(loggerPLACA, "FREE: el JID %u no existe (dir lógica %u)", jid, direccion_logica);
         return false;
     }
+
+    if (direccion_logica % configPLACA->tam_pagina != 0) {
+        log_warning(loggerPLACA, "FREE: JID %u - dirección lógica %u no está alineada al inicio de página", jid, direccion_logica);
+        return false;
+    }
+
     uint32_t pag_ini = direccion_logica / configPLACA->tam_pagina;
 
     pthread_mutex_lock(&job->mutex_tabla);
@@ -249,7 +335,7 @@ int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina) {
 
     pthread_mutex_lock(&job->mutex_tabla);
 
-    if (numero_pagina >= job->cantidad_paginas) {
+    if (numero_pagina >= job->cantidad_paginas || !job->tabla_paginas[numero_pagina].asignada) {
         pthread_mutex_unlock(&job->mutex_tabla);
         return -1;
     }
@@ -268,12 +354,25 @@ int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina) {
     return marco;  // -1 Page Fault
 }
 
-uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
+int32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
     t_job* job = buscar_job(jid);
     if (job == NULL) return -1;
 
+    pthread_mutex_lock(&job->mutex_tabla);
+    if(nro_pagina >= job->cantidad_paginas || !job->tabla_paginas[nro_pagina].asignada){
+        pthread_mutex_unlock(&job->mutex_tabla);
+        return -1;
+    }
+
+    if(job->tabla_paginas[nro_pagina].presente && job->tabla_paginas[nro_pagina].numero_marco >= 0){
+        int32_t marco_existente = job->tabla_paginas[nro_pagina].numero_marco;
+        pthread_mutex_unlock(&job->mutex_tabla);
+        return marco_existente;
+    }
+    pthread_mutex_unlock(&job->mutex_tabla);
+
     // 1. Conseguir marco o reemplazar
-    u_int32_t marco = obtener_marco_libre();
+    int32_t marco = obtener_marco_libre();
     if (marco == -1) {
         marco = ejecutar_reemplazo();
         if (marco == -1) return -1;
@@ -288,7 +387,7 @@ uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
     free(contenido);
 
     pthread_mutex_lock(&job->mutex_tabla);
-    if (nro_pagina < job->cantidad_paginas && buscar_job(jid)) {
+    if (nro_pagina < job->cantidad_paginas && job->tabla_paginas[nro_pagina].asignada) {
         t_entrada_pagina* entrada = &job->tabla_paginas[nro_pagina];
         entrada->numero_marco = marco;
         entrada->presente     = true;
@@ -297,6 +396,8 @@ uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina) {
         entrada->ultimo_uso   = proximo_acceso();
     }
     else{
+        pthread_mutex_unlock(&job->mutex_tabla);
+        liberar_marco(marco);
         return -1;
     }
     pthread_mutex_unlock(&job->mutex_tabla);
@@ -321,11 +422,11 @@ void deslockear_paginas(uint32_t jid) {
     }
     pthread_mutex_unlock(&job->mutex_tabla);
 
-    log_info(loggerPLACA, "## (%u) - Deslockeo de páginas", jid);
+    //log_info(loggerPLACA, "## (%u) - Deslockeo de páginas", jid);
 }
 
 
-uint32_t ejecutar_reemplazo(void) {
+int32_t ejecutar_reemplazo(void) {
     bool usar_clock = (strcmp(configPLACA->algoritmo_reemplazo, "CLOCK-M") == 0);
 
     pthread_mutex_lock(&mutex_jobs);
@@ -465,4 +566,46 @@ static bool elegir_victima_clock(t_job** job_v, uint32_t* pag_v) {
 
     free(duenios);
     return encontrada;
+}
+
+
+uint32_t cantidad_marcos_lockeados(void) {
+    uint32_t n = 0;
+    pthread_mutex_lock(&mutex_jobs);
+    for (int j = 0; j < list_size(jobs); j++) {
+        t_job* job = list_get(jobs, j);
+        pthread_mutex_lock(&job->mutex_tabla);
+        for (uint32_t i = 0; i < job->cantidad_paginas; i++)
+            if (job->tabla_paginas[i].presente && job->tabla_paginas[i].lockeada) n++;
+        pthread_mutex_unlock(&job->mutex_tabla);
+    }
+    pthread_mutex_unlock(&mutex_jobs);
+    return n;
+}
+
+uint32_t cantidad_jobs(void) {
+    pthread_mutex_lock(&mutex_jobs);
+    uint32_t n = list_size(jobs);
+    pthread_mutex_unlock(&mutex_jobs);
+    return n;
+}
+
+void listar_jobs(void) {
+    pthread_mutex_lock(&mutex_jobs);
+    if (list_size(jobs) == 0){
+        printf("No hay Jobs registrados.\n");
+    } else {
+        for (int j = 0; j < list_size(jobs); j++) {
+            t_job* job = list_get(jobs, j);
+            pthread_mutex_lock(&job->mutex_tabla);
+            uint32_t res = 0, tot = 0;
+            for (uint32_t i = 0; i < job->cantidad_paginas; i++) {
+                if (job->tabla_paginas[i].presente) res++;
+                if (job->tabla_paginas[i].asignada) tot++;
+            }
+            printf("JID: %u | Residentes: %u | Totales: %u\n", job->jid, res, tot);
+            pthread_mutex_unlock(&job->mutex_tabla);
+        }
+    }
+    pthread_mutex_unlock(&mutex_jobs);
 }

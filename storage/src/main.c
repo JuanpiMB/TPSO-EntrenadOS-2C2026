@@ -1,25 +1,38 @@
 #include "main.h"
+#include "signal.h"
+
+static volatile sig_atomic_t servidor_activo = 1;
+static int socketServidorGlobal = -1;
+
+static void manejar_salida(int sig) {
+    (void)sig;
+    servidor_activo = 0;
+    if (socketServidorGlobal != -1) {
+        shutdown(socketServidorGlobal, SHUT_RDWR);
+        close(socketServidorGlobal);
+        socketServidorGlobal = -1;
+    }
+}
+
 void* atender_cliente(void* arg) {
     int socket_cliente = *((int*)arg);
     free(arg);
     bool conectado = true;
+    bool conexion_es_planificador = false;
 
     while (conectado) {
         int cod = recibir_operacion(socket_cliente);
-
-        if (cod == -1) {
-            // El cliente se desconectó
-            log_info(loggerSTOR, "Cliente desconectado del socket %d", socket_cliente);
-            break;
-        }
         switch (cod) {
             case HANDSHAKE_PLANIFICADOR: {
-                t_list* valores = recibir_paquete(socket_cliente);                
-                list_destroy_and_destroy_elements(valores, free);
+                int size_hs;
+                void* buf_hs = recibir_buffer(&size_hs, socket_cliente);
+                free(buf_hs);
+
                 t_paquete* resp = crear_paquete(HANDSHAKE_OK);
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
                 log_info(loggerSTOR, "## Módulo: Planificador");
+                conexion_es_planificador = true;
                 break;
             }
             case PLAN_STOR_GUARDAR_CHECKPOINT: {
@@ -87,17 +100,23 @@ void* atender_cliente(void* arg) {
                 break;
             }
             case -1:
-                log_info(loggerSTOR, "Planificador desconectado");
+                if (conexion_es_planificador){
+                    log_info(loggerSTOR, "Planificador desconectado");
+                    conexion_es_planificador = false;
+                } else {
+                    log_info(loggerSTOR, "Cliente desconectado sin handshake");
+                }
                 conectado = false;
                 break;
             default:
-                log_warning(loggerSTOR, "Código de operación desconocido recibido: %d", cod);                
+                log_warning(loggerSTOR, "Código de operación desconocido recibido: %d", cod);
                 break;
         }
     }
     liberar_conexion(socket_cliente);
     return NULL;
 }
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         printf("Uso: %s <config>\n", argv[0]);
@@ -114,6 +133,14 @@ int main(int argc, char* argv[]) {
     iniciar_journal();
     ejecutar_recuperacion_journal();
 
+    //para el cierre de socket servidor, destrabando esperarCliente() y que ejecute las funciones de limpieza antes de return 0
+    struct sigaction sa = {0};
+    sa.sa_handler = manejar_salida;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0; // Sin SA_RESTART: accept() y readline() salen con EINTR al recibir Ctrl+C
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+
     // 4. Levantar servidor (atiende al Planificador)
     int socketServidor = crearConexionServidor(configSTOR->puerto_escucha);
     log_info(loggerSTOR, "## Servidor escuchando en puerto %s", configSTOR->puerto_escucha);
@@ -122,10 +149,15 @@ int main(int argc, char* argv[]) {
     pthread_t hilo_consola;
     pthread_create(&hilo_consola, NULL, iniciar_consola, NULL);
     pthread_detach(hilo_consola);
+    
 
     // 6. Bucle para aceptar conexiones de clientes
-    while (1) {
+    while (servidor_activo) {
         int cliente = esperarCliente(socketServidor);
+        if(cliente < 0){
+            if(!servidor_activo) break;
+            continue;
+        }
         int* clientePtr = malloc(sizeof(int));
         *clientePtr = cliente;
         pthread_t hilo;
@@ -133,6 +165,7 @@ int main(int argc, char* argv[]) {
         pthread_detach(hilo);
     }
     // Limpieza final de recursos
+    destruir_journal();
     destruir_filesystem();
     liberar_config();
     return 0;

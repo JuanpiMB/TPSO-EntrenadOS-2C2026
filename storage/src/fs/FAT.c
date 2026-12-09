@@ -4,6 +4,32 @@ static void log_acceso_fat(uint32_t nro_entrada, uint32_t valor) {
     log_info(loggerSTOR, "## Acceso FAT - Entrada: %u - Valor: 0x%08X", nro_entrada, valor);
 }
 
+static bool lista_contiene(t_list* lista, uint32_t nro) {
+    for (int i = 0; i < list_size(lista); i++) {
+        uint32_t elem_lista = *((uint32_t*) list_get(lista, i));
+        if (elem_lista == nro) return true;
+    }
+    return false;
+}
+
+t_list* fat_elegir_bloques(uint32_t cant_bloques, t_list* cadena_vieja){
+    t_list* elegidos = list_create();
+    uint32_t* fat = get_tabla_fat();
+    for (uint32_t i = fs->bloque_inicio_datos; i < (uint32_t)configSTOR->cant_bloques; i++) {
+        if (fat[i] == FAT_ENTRY_FREE || lista_contiene(cadena_vieja, i)) {
+            uint32_t* ptr = malloc(sizeof(uint32_t));
+            *ptr = i;
+            list_add(elegidos, ptr);
+
+            if (list_size(elegidos) == cant_bloques) {
+                return elegidos;   // ya están todos
+            }
+        }
+    }
+    list_destroy_and_destroy_elements(elegidos, free);
+    return NULL;
+}
+
 uint32_t fat_obtener_siguiente(uint32_t nro_bloque) {
     uint32_t* fat = get_tabla_fat();
     uint32_t valor = fat[nro_bloque];

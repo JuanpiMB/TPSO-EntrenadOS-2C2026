@@ -6,6 +6,7 @@
 #include <fs/FAT.h>
 #include <readline/readline.h>
 #include <readline/history.h>
+#include <operaciones.h>
 
 void* iniciar_consola(void* arg);
 

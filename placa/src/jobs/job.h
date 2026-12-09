@@ -38,10 +38,11 @@ typedef struct {
 
 // Gestión de Jobs
 void inicializar_jobs(void);
-uint32_t crear_job(uint32_t jid, const char* path_pseudocodigo);
+int32_t crear_job(uint32_t jid, const char* path_pseudocodigo);
 t_job* buscar_job(uint32_t jid);
 t_job* buscar_job_sin_lock(uint32_t jid);
 void finalizar_job(uint32_t jid);
+void destruir_jobs();
 
 //instrucciones
 char* obtener_instruccion(uint32_t jid, uint32_t pc);
@@ -51,13 +52,18 @@ static t_list* cargar_instrucciones(const char* nombre_archivo);
 int32_t asignar_espacio(uint32_t jid, uint32_t tamanio);
 bool liberar_espacio(uint32_t jid, uint32_t direccion_logica);
 int32_t obtener_marco(uint32_t jid, uint32_t numero_pagina);
-uint32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina);
+int32_t cargar_pagina(uint32_t jid, uint32_t nro_pagina);
+void deslockear_paginas(uint32_t jid);
 
 uint64_t proximo_acceso(void);
-uint32_t ejecutar_reemplazo(void);
+int32_t ejecutar_reemplazo(void);
 static bool elegir_victima_lru(t_job** job_v, uint32_t* pag_v);
 static bool elegir_victima_clock(t_job** job_v, uint32_t* pag_v);
 
-void deslockear_paginas(uint32_t jid);
+
+
+uint32_t cantidad_marcos_lockeados(void);
+uint32_t cantidad_jobs(void);
+void listar_jobs(void);
 
 #endif 

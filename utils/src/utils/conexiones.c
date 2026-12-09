@@ -8,7 +8,7 @@ int crearConexionCliente(char* ip, char* puerto) {
     hints.ai_family   = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
  
-    getaddrinfo(ip, puerto, &hints, &server_info);
+   getaddrinfo(ip, puerto, &hints, &server_info);
     int socket_cliente = 0;
     socket_cliente = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
  

@@ -8,6 +8,7 @@
 uint32_t fat_buscar_bloque_libre(void);
 uint32_t fat_contar_bloques_libres(void);
 uint32_t fat_obtener_siguiente(uint32_t nro_bloque);
+t_list* fat_elegir_bloques(uint32_t cant_bloques, t_list* cadena_vieja);
 
 // Modificación
 void fat_asignar_siguiente(uint32_t bloque_actual, uint32_t siguiente_bloque);

@@ -112,7 +112,7 @@ bool escribir_memoria(void* origen, uint32_t dir, uint32_t tam){
     if ((uint64_t)dir + tam > tam_memoria){
         return false;
     }
-    memcpy(origen, (char*)memoria_usuario + dir, tam);
+    memcpy((char*)memoria_usuario + dir, origen, tam);
     return true;
 }
 

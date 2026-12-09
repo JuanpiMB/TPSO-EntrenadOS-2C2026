@@ -24,4 +24,6 @@ t_job* buscar_job_activo(int jid);
 
 void reubicar_por_estimacion();
 
+void actualizar_estimacion(t_job* job);
+
 #endif /* CORTOPLAZO_H_ */

@@ -11,5 +11,6 @@
 #include "planificador.h"
 #include "utilsPlanificador/job.h"
 #include "core_handler.h"
+#include "peticionesStorage.h"
  
 #endif /* MAIN_H_ */

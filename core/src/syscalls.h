@@ -31,6 +31,4 @@ t_resultado_syscall syscall_load_checkpoint(int socketPlan, int socketPlaca, t_r
 t_resultado_syscall syscall_delete_checkpoint(int socketPlan, t_registros_core* regs, char* nombre, uint32_t jid, t_log* logger);
 t_resultado_syscall syscall_exit(int socketPlan, t_registros_core* regs, uint32_t jid, t_log* logger);
 
-bool consumir_interrupcion_pendiente(void);
- 
 #endif /* SYSCALLS_H_ */

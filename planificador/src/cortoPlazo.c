@@ -18,8 +18,9 @@ static void* timer_quantum_thread(void* arg){
 
     nanosleep(&ts, NULL);
     pthread_mutex_lock(&mutex_estados);
-    if(q->job->estado == JOB_EXEC && q->job->nro_despacho == q->despacho){
-        enviar_interrupcion(q->core->socket_interrupt, q->job->jid, PLAN_CORE_INTERRUPCION);
+    t_job* job = buscar_job_por_id(q->jid);
+    if(job != NULL && job->estado == JOB_EXEC && job->nro_despacho == q->despacho){
+        enviar_interrupcion(q->core->socket_interrupt, q->jid, PLAN_CORE_INTERRUPCION);
     }
     pthread_mutex_unlock(&mutex_estados);
     free(q);
@@ -187,7 +188,7 @@ void* hilo_planificador_corto_plazo(void* args){
             t_quantum* q = malloc(sizeof(t_quantum));
             q->core = core;
             q->despacho = despacho;
-            q->job = job;
+            q->jid = jid;
             pthread_t hilo;
             pthread_create(&hilo, NULL, timer_quantum_thread, q);
             pthread_detach(hilo);

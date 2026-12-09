@@ -13,5 +13,6 @@
 #include "instrucciones.h"
 #include "ciclo.h"
  
- static bool esperar_handshake_ok(int sock);
+static bool esperar_handshake_ok(int sock);
+
 #endif /* MAIN_H_ */

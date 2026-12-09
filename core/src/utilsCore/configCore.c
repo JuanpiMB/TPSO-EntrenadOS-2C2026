@@ -1,5 +1,6 @@
 #include "configCore.h"
 #include <commons/string.h>
+#include <stdbool.h>
  
 t_config_core* configCORE;
 t_log* loggerCORE;
@@ -13,8 +14,14 @@ void iniciar_config(char* path_config, char* id) {
     configCORE->puerto_planificador = strdup(config_get_string_value(config, "PUERTO_PLANIFICADOR"));
     configCORE->ip_placa  = strdup(config_get_string_value(config, "IP_PLACA"));
     configCORE->puerto_placa  = strdup(config_get_string_value(config, "PUERTO_PLACA"));
-    configCORE->tam_pagina = config_get_int_value(config, "TAM_PAGINA");
- 
+    bool tiene_tam_pagina = config_has_property(config, "TAM_PAGINA");
+
+    if (tiene_tam_pagina) {
+        configCORE->tam_pagina = config_get_int_value(config, "TAM_PAGINA");
+    } else {
+        configCORE->tam_pagina = 64;
+    }
+
     config_destroy(config);
  
     char* log_file = string_from_format("core_%s.log", id);
@@ -22,6 +29,7 @@ void iniciar_config(char* path_config, char* id) {
     loggerCORE = log_create(log_file, log_name, 1, log_level_from_string(configCORE->log_level));
     free(log_file);
     free(log_name);
+    
 }
  
 void liberar_config(void) {

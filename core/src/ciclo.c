@@ -7,8 +7,21 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <poll.h>
+#include <errno.h>
  
 extern t_log* loggerCORE;
+
+static void limpiar_interrupciones_pendientes(int socketInt){
+    struct pollfd evento = { .fd = socketInt, .events = POLLIN};
+    while(poll(&evento, 1, 0) > 0 && (evento.revents & POLLIN)){
+        int op = recibir_operacion(socketInt);
+        if(op == -1) break;
+        int size;
+        void* buf = recibir_buffer(&size, socketInt);
+        free(buf);
+    }
+}
  
 // serializa y devuelve el contexto al plani
 void devolver_job(int socketPlan, t_registros_core* regs, uint32_t jid, int motivo) {
@@ -89,20 +102,43 @@ void cargar_contexto(t_registros_core* regs, void* buf, int* desp) {
 } // aca para cada registro saltea el campo de tamñao y copia el valor y avanza el desp
  
 // check interrupt, no es bloqueante
-static bool hay_interrupcion(int socketInterrupt) {
-    if (consumir_interrupcion_pendiente())
-    return true;
+static bool hay_interrupcion(int socketInt, uint32_t jid) {
+    struct pollfd evento = {.fd = socketInt, .events = POLLIN};
+    int resultado;
+    do {
+        resultado = poll(&evento, 1, 0);
+    } while (resultado == -1 && errno == EINTR);
 
-    int cod_op;
-    ssize_t bytes = recv(socketInterrupt, &cod_op, sizeof(int), MSG_DONTWAIT);
-    if (bytes > 0 && cod_op == PLAN_CORE_INTERRUPCION) {
-        int size;
-        void* buf = recibir_buffer(&size, socketInterrupt);
-        free(buf);
-
-        return true;
+    if (resultado == -1) {
+        log_error(loggerCORE, "Error al consultar el socket de interrupciones: %s", strerror(errno));
+        return false;
     }
-    return false;
+    if (resultado == 0) return false;
+    if (evento.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+        log_error(loggerCORE, "Se perdió la conexión del socket de interrupciones");
+        return false;
+    }
+    if (!(evento.revents & POLLIN)) return false;
+
+    int cod_op = recibir_operacion(socketInt);
+    if (cod_op == -1) {
+        log_error(loggerCORE, "Se cerró el socket de interrupciones");
+        return false;
+    }
+
+    int size;
+    void* buf = recibir_buffer(&size, socketInt);
+    bool interrumpir = false;
+    if (cod_op == PLAN_CORE_INTERRUPCION &&
+        size >= (int)(sizeof(int) + sizeof(uint32_t))) {
+        uint32_t jid_interrumpido;
+        memcpy(&jid_interrumpido, buf + sizeof(int), sizeof(jid_interrumpido));
+        interrumpir = jid_interrumpido == jid;
+    } else {
+        log_warning(loggerCORE, "Mensaje inesperado en el socket de interrupciones: op %d", cod_op);
+    }
+    free(buf);
+    return interrumpir;
 }
  
 // fetch (pide instrucción a la placa)
@@ -129,7 +165,7 @@ static char* fetch(int socketPlaca, uint32_t jid, uint32_t pc, t_log* logger) {
 }
  
 // ciclo de job: fetch-decode-execute-check-interrupt
-static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInterrupt, t_registros_core* regs, uint32_t jid, t_log* logger) {
+static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInt, t_registros_core* regs, uint32_t jid, t_log* logger) {
     bool terminar = false;
  
     while (!terminar) {
@@ -143,6 +179,7 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInterrupt,
         }
  
         // decode
+        string_trim(&instruccion);
         char** args = string_split(instruccion, " ");
         char* op = args[0];
         bool modifico_pc = false;
@@ -214,6 +251,9 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInterrupt,
  
         } else {
         log_info(logger, "## JID: %u - Instruccion desconocida: %s", jid, op);
+        mmu_deslock(socketPlaca, jid);
+        devolver_job(socketPlan, regs, jid, MOTIVO_EXIT_JOB);
+        terminar = true;
         }
  
     if (res == SYSCALL_PAGE_FAULT)
@@ -233,9 +273,9 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInterrupt,
      mmu_deslock(socketPlaca, jid);
  
         // check interrupt
-        if(hay_interrupcion(socketInterrupt)) {
+        if(hay_interrupcion(socketInt, jid)) {
             log_info(logger, "## Interrupción recibida");
-            mmu_deslock(socketPlaca, jid);
+            //mmu_deslock(socketPlaca, jid); Ya lo hace afuera del if, no es necesario repetirlo
             devolver_job(socketPlan, regs, jid, MOTIVO_FIN_QUANTUM);
         terminar = true;
         } 
@@ -245,7 +285,7 @@ static void ejecutar_ciclo(int socketPlan, int socketPlaca, int socketInterrupt,
     }
 }
 // loop principal
-void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInterrupt, t_log* logger){
+void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInt, t_log* logger){
     while (1) {
         // esperar JID + contexto del plani
     int op = recibir_operacion(socketPlan);
@@ -276,8 +316,9 @@ void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInterrupt, t_l
 
      log_info(logger, "## JID: %u recibido — PC: %u", jid, regs.PC);
 
-     consumir_interrupcion_pendiente();
- 
-     ejecutar_ciclo(socketPlan, socketInterrupt, socketPlaca, &regs, jid, logger);
+     limpiar_interrupciones_pendientes(socketInt); // funcion aux que esta en caso de que justo un job termine su q casi al mismo tiempo que sale por un PF o BLOQ, entonces
+                                                    // el paquete que se mando para interrumpir quedo en el buffer, si llega a volver a ejecutar ese mismo job, por el JID
+                                                    // lo va a desalojar en la primera instruccion porque le quedo esa interrupcion vieja.
+     ejecutar_ciclo(socketPlan, socketPlaca, socketInt, &regs, jid, logger);
     }
 }
