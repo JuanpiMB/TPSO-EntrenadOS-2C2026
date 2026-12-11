@@ -1,6 +1,8 @@
 #include <fs/FAT.h>
 
+// Cada acceso a una entrada de la FAT tiene el retardo de acceso a bloque
 static void log_acceso_fat(uint32_t nro_entrada, uint32_t valor) {
+    aplicar_retardo_bloque();
     log_info(loggerSTOR, "## Acceso FAT - Entrada: %u - Valor: 0x%08X", nro_entrada, valor);
 }
 

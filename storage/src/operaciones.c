@@ -9,6 +9,7 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
     int idx_existente = -1;
     int idx_libre = -1;
     for (uint32_t i = 0; i < max_entradas; i++) {
+        acceso_directorio(i);
         if (dir[i].estado == 1 && strcmp(dir[i].nombre, nombre) == 0) {
             idx_existente = i;
             break;
@@ -111,6 +112,7 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
     }
 
     // Actualizar entrada del Directorio
+    aplicar_retardo_bloque();
     dir[idx_libre].estado = 1;
     strncpy(dir[idx_libre].nombre, nombre, sizeof(dir[idx_libre].nombre) - 1);
     dir[idx_libre].tamanio = tamanio;
@@ -135,6 +137,7 @@ t_resp_operacion cargar_checkpoint(const char* nombre, void** buffer_salida, uin
     int idx = -1;
     
     for (uint32_t i = 0; i < max_entradas; i++) {
+        acceso_directorio(i);
         if (dir[i].estado == 1 && strcmp(dir[i].nombre, nombre) == 0) {
             idx = i;
             break;
@@ -183,6 +186,7 @@ t_resp_operacion eliminar_checkpoint(const char* nombre) {
 
     int idx = -1;
     for (uint32_t i = 0; i < max_entradas; i++) {
+        acceso_directorio(i);
         if (dir[i].estado == 1 && strcmp(dir[i].nombre, nombre) == 0) {
             idx = i;
             break;
@@ -211,6 +215,7 @@ t_resp_operacion eliminar_checkpoint(const char* nombre) {
     // Aplicar en el Filesystem 
     fat_liberar_cadena(primer_bloque);
 
+    aplicar_retardo_bloque();
     dir[idx].estado = 0;
     memset(dir[idx].nombre, 0, sizeof(dir[idx].nombre));
     dir[idx].tamanio = 0;

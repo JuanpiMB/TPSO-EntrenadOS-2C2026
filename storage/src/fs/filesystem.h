@@ -24,6 +24,10 @@ void iniciar_filesystem(void);
 void formatear_filesystem(void);
 void destruir_filesystem(void);
 
+// Retardo de acceso a bloque (datos, directorio o FAT)
+void aplicar_retardo_bloque(void);
+void acceso_directorio(uint32_t idx_entrada);
+
 // Lectura y escritura de bloques con simulación de retardo
 void leer_bloque(uint32_t nro_bloque, void* buffer_destino);
 void escribir_bloque(uint32_t nro_bloque, const void* buffer_origen);
