@@ -57,7 +57,7 @@ static void liberar_operacion(void* elemento) {
 
 // Resuelve el estado de un asiento según sus marcas:
 //  - COMMIT sin APPLIED: se re-aplica en el FS -> APLICADO
-//  - COMMIT y APPLIED: ya estaba en el FS, no se vuelve a aplicar -> APLICADO
+//  - COMMIT y APPLIED: ya estaba en el FS, no se vuelve a aplicar -> DESCARTADO (lo indica el enunciado)
 //  - sin COMMIT: quedó a medias, no se aplica -> DESCARTADO
 static void resolver_asiento_actual(uint32_t id_actual, bool tiene_commit, bool tiene_applied, t_list* operaciones_asiento) {
     if (id_actual == 0) return;
@@ -69,8 +69,8 @@ static void resolver_asiento_actual(uint32_t id_actual, bool tiene_commit, bool 
         journal_marcar_applied(id_actual);
         log_info(loggerSTOR, "## Recuperación - Asiento: %u - APLICADO", id_actual);
     } else if (tiene_commit && tiene_applied) {
-        // Ya estaba aplicado en el FS antes de la caída: no se re-aplica, pero el asiento figura como APLICADO
-        log_info(loggerSTOR, "## Recuperación - Asiento: %u - APLICADO", id_actual);
+        // Enunciado: "Un asiento con ambas marcas presentes (commit y applied) será descartado"
+        log_info(loggerSTOR, "## Recuperación - Asiento: %u - DESCARTADO", id_actual);
     } else {
         log_info(loggerSTOR, "## Recuperación - Asiento: %u - DESCARTADO", id_actual);
     }
