@@ -128,6 +128,8 @@ static void atender_core(t_core* core){
                     break;
                 }
 
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: ALLOC", job_id);
+
                 if (!placa_solicitar_alloc(job_id, tamanio, &direccion_retorno)){
                     log_warning(loggerPLAN, "El job de id %u ha solicitado memoria pero placa no pudo asignarle", job_id);
                     pthread_mutex_lock(&mutex_estados);
@@ -155,7 +157,7 @@ static void atender_core(t_core* core){
                 }
                 pthread_mutex_unlock(&mutex_estados);
 
-                log_info(loggerPLAN, "## (%u) - Envio Direccion Logica a Core", job_id);
+                log_debug(loggerPLAN, "(%u) - Envio Direccion Logica a Core", job_id);
                 retornar_direccion_core(core->socket, PLAN_CORE_ALLOC_OK , direccion_retorno);
                 break;
             }
@@ -318,7 +320,7 @@ static void atender_core(t_core* core){
 
                 t_list* tramos = leer_tramos(args, 4, cant_tramos);
 
-                log_info(loggerPLAN, "## (%u) - Solicitó syscall: SAVE CHECKPOINT", job_id);
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: SAVE_CHECKPOINT", job_id);
 
                 t_peticion_storage* peticion = malloc(sizeof(t_peticion_storage));
                 peticion->jid = job_id;
@@ -352,7 +354,7 @@ static void atender_core(t_core* core){
 
                 t_list* tramos = leer_tramos(args, 4, cant_tramos);
 
-                log_info(loggerPLAN, "## (%u) - Solicitó syscall: LOAD CHECKPOINT", job_id);
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: LOAD_CHECKPOINT", job_id);
 
                 t_peticion_storage* peticion = malloc(sizeof(t_peticion_storage));
                 peticion->jid = job_id;
@@ -382,7 +384,7 @@ static void atender_core(t_core* core){
                 job_recibido->cant_syscalls++;
                 pthread_mutex_unlock(&mutex_estados);
 
-                log_info(loggerPLAN, "## (%u) - Solicitó syscall: DELETE CHECKPOINT", job_id);
+                log_info(loggerPLAN, "## (%u) - Solicitó syscall: DELETE_CHECKPOINT", job_id);
 
                 t_peticion_storage* peticion = malloc(sizeof(t_peticion_storage));
                 peticion->jid = job_id;
@@ -482,7 +484,7 @@ static void procesar_devolucion(t_core* core, t_list* args){
     else if(motivo == MOTIVO_PAGE_FAULT){
         nro_pagina = *(int*)list_get(args, 16);
 
-        log_info(loggerPLAN, "## (%u) - Page Fault", jid);
+        log_debug(loggerPLAN, "(%u) - Page Fault", jid);
         job->cant_page_faults++;
         cambiar_estado_locked(job, JOB_BLOCK);
         hubo_page_fault = true;

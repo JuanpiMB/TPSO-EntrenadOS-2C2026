@@ -9,7 +9,7 @@ static bool esperar_handshake_ok(int sock) {
 static bool recibir_handshake_placa(int sock, int* tam_pag_out){
     op_code cod = recibir_operacion(sock);
 
-    log_info(loggerCORE, "Codigo recibido de Placa: %d", cod);
+    log_debug(loggerCORE, "Codigo recibido de Placa: %d", cod);
 
    /* if(cod != HANDSHAKE_OK){
         return false;
@@ -27,7 +27,7 @@ static bool recibir_handshake_placa(int sock, int* tam_pag_out){
 
     *tam_pag_out = *(int*)list_get(valores, 0);
 
-    log_info(loggerCORE, "Tam pagina recibido: %d", *tam_pag_out);
+    log_debug(loggerCORE, "Tam pagina recibido: %d", *tam_pag_out);
 
     list_destroy_and_destroy_elements(valores, free);
 
@@ -51,7 +51,7 @@ int main(int argc, char* argv[]) {
     // 2. Conectarse a la Placa
     int socketPlaca = crearConexionCliente(configCORE->ip_placa, configCORE->puerto_placa);
     
-    log_info(loggerCORE, "Conectando a Placa: IP=%s PUERTO=%s SOCKET=%d",
+    log_debug(loggerCORE, "Conectando a Placa: IP=%s PUERTO=%s SOCKET=%d",
     configCORE->ip_placa,
     configCORE->puerto_placa,
     socketPlaca

@@ -314,7 +314,7 @@ void iniciar_ejecucion(int socketPlan, int socketPlaca, int socketInt, t_log* lo
     cargar_contexto(&regs, buf, &desp);
      free(buf);
 
-     log_info(logger, "## JID: %u recibido — PC: %u", jid, regs.PC);
+     log_debug(logger, "JID: %u recibido — PC: %u", jid, regs.PC);
 
      limpiar_interrupciones_pendientes(socketInt); // funcion aux que esta en caso de que justo un job termine su q casi al mismo tiempo que sale por un PF o BLOQ, entonces
                                                     // el paquete que se mando para interrumpir quedo en el buffer, si llega a volver a ejecutar ese mismo job, por el JID

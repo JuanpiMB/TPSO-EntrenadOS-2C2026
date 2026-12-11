@@ -182,7 +182,7 @@ void* hilo_planificador_corto_plazo(void* args){
         enviar_paquete(p, socket);
         eliminar_paquete(p);
 
-        log_info(loggerPLAN, "%s: Enviando job JID %d a Core ID %d", configPLAN->algoritmo_planificacion, job->jid, core->identificador);
+        log_debug(loggerPLAN, "%s: Enviando job JID %u a Core ID %d", configPLAN->algoritmo_planificacion, jid, core->identificador);
 
         if(algoritmo == ALG_ROUND_ROBIN){
             t_quantum* q = malloc(sizeof(t_quantum));

@@ -36,7 +36,7 @@ void* atender_cliente(void* arg) {
                 break;
             }
             case PLAN_STOR_GUARDAR_CHECKPOINT: {
-                log_info(loggerSTOR, "Solicitud para Guardar Checkpoint recibida");
+                log_debug(loggerSTOR, "Solicitud para Guardar Checkpoint recibida");
                 t_list* valores = recibir_paquete(socket_cliente);
                 char* nombre = (char*)list_get(valores, 0);
                 uint32_t tamanio = *((uint32_t*)list_get(valores, 1));
@@ -57,7 +57,7 @@ void* atender_cliente(void* arg) {
                 break;
             }
             case PLAN_STOR_CARGAR_CHECKPOINT: {
-                log_info(loggerSTOR, "Solicitud para Cargar Checkpoint recibida");
+                log_debug(loggerSTOR, "Solicitud para Cargar Checkpoint recibida");
                 t_list* valores = recibir_paquete(socket_cliente);
                 char* nombre = (char*)list_get(valores, 0);
                 void* datos = NULL;
@@ -81,7 +81,7 @@ void* atender_cliente(void* arg) {
                 break;
             }
             case PLAN_STOR_ELIMINAR_CHECKPOINT: {
-                log_info(loggerSTOR, "Solicitud para Eliminar Checkpoint recibida");
+                log_debug(loggerSTOR, "Solicitud para Eliminar Checkpoint recibida");
                 t_list* valores = recibir_paquete(socket_cliente);
                 char* nombre = (char*)list_get(valores, 0);
 
