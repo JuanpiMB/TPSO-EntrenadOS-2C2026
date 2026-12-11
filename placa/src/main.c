@@ -128,7 +128,7 @@ void* atender_cliente(void* arg) {
                 enviar_paquete(resp, socket_cliente);
                 eliminar_paquete(resp);
                 log_info(loggerPLACA, "## Módulo: Core");
-                log_info(loggerPLACA, "Tam Pagina enviado: %d", configPLACA->tam_pagina);
+                log_debug(loggerPLACA, "Tam Pagina enviado: %d", configPLACA->tam_pagina);
                 break;
             }
             case PLAN_PLACA_CREAR_JOB:{

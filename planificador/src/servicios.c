@@ -116,7 +116,7 @@ void ejecutar_report(t_servicio* servicio){
         return;
     }
 
-    log_info(loggerPLAN, "## (%u) - Escribiendo reporte en: %s", servicio->jid, configPLAN->path_reportes);
+    log_debug(loggerPLAN, "(%u) - Escribiendo reporte en: %s", servicio->jid, configPLAN->path_reportes);
     fprintf(archivo, "## (%u) - ", servicio->jid);
 
     for (int i = 0; i < list_size(servicio->tramos); i++){

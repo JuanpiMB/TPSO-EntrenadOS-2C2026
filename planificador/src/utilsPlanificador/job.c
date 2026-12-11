@@ -205,7 +205,7 @@ bool placa_escribir_memoria(uint32_t jid, uint32_t direccion_fisica, uint32_t ta
         return false;
     }
 
-    log_info(loggerPLAN, "## (%u) - Escritura Dirección Física: %u Tamaño: %u", jid, direccion_fisica, tamano);
+    log_info(loggerPLAN, "## (%u) - Escritura - Dirección Física: %u - Tamaño: %u", jid, direccion_fisica, tamano);
     return true;
 }
 
@@ -229,7 +229,7 @@ void* placa_leer_memoria(uint32_t jid, uint32_t direccion_fisica, int tamano){
 
         datos_leidos = malloc(tamano);
         memcpy(datos_leidos, payload, tamano);
-        log_info(loggerPLAN, "## (%u) - Lectura Dirección Física: %u Tamaño: %d", jid, direccion_fisica, tamano);
+        log_info(loggerPLAN, "## (%u) - Lectura - Dirección Física: %u - Tamaño: %d", jid, direccion_fisica, tamano);
 
         list_destroy_and_destroy_elements(paquete_recibido, free);
     }

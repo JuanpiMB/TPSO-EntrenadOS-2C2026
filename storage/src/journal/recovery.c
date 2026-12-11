@@ -55,7 +55,10 @@ static void liberar_operacion(void* elemento) {
     free(op);
 }
 
-// Resuelve el estado de un asiento: lo re-aplica si tenía COMMIT sin APPLIED, o lo descarta
+// Resuelve el estado de un asiento según sus marcas:
+//  - COMMIT sin APPLIED: se re-aplica en el FS -> APLICADO
+//  - COMMIT y APPLIED: ya estaba en el FS, no se vuelve a aplicar -> APLICADO
+//  - sin COMMIT: quedó a medias, no se aplica -> DESCARTADO
 static void resolver_asiento_actual(uint32_t id_actual, bool tiene_commit, bool tiene_applied, t_list* operaciones_asiento) {
     if (id_actual == 0) return;
 
@@ -64,6 +67,9 @@ static void resolver_asiento_actual(uint32_t id_actual, bool tiene_commit, bool 
     if (tiene_commit && !tiene_applied) {
         reaplicar_operaciones(operaciones_asiento);
         journal_marcar_applied(id_actual);
+        log_info(loggerSTOR, "## Recuperación - Asiento: %u - APLICADO", id_actual);
+    } else if (tiene_commit && tiene_applied) {
+        // Ya estaba aplicado en el FS antes de la caída: no se re-aplica, pero el asiento figura como APLICADO
         log_info(loggerSTOR, "## Recuperación - Asiento: %u - APLICADO", id_actual);
     } else {
         log_info(loggerSTOR, "## Recuperación - Asiento: %u - DESCARTADO", id_actual);
@@ -110,10 +116,23 @@ void ejecutar_recuperacion_journal(void) {
             if (id_leido == id_actual) tiene_applied = true;
 
         } else if (strncmp(linea, "OP_DIR:", 7) == 0) {
-            t_rec_operacion* op = malloc(sizeof(t_rec_operacion));
+            // calloc: si el sscanf corta antes de tiempo, los campos quedan en 0 y no con basura
+            t_rec_operacion* op = calloc(1, sizeof(t_rec_operacion));
             op->tipo = REC_OP_DIR;
-            sscanf(linea, "OP_DIR: Directorio %u - Checkpoint \"%[^\"]\" - Tamaño %u - Bloque Inicial 0x%X",
+            int leidos = sscanf(linea, "OP_DIR: Directorio %u - Checkpoint \"%23[^\"]\" - Tamaño %u - Bloque Inicial 0x%X",
                    &op->idx_dir, op->nombre, &op->tamanio, &op->primer_bloque);
+            if (leidos < 1) {
+                // Línea mal formada (ni siquiera tiene el índice): se ignora
+                free(op);
+                continue;
+            }
+            if (leidos < 4) {
+                // Borrado: se escribe Checkpoint "" y %[^\"] necesita al menos un carácter,
+                // así que el sscanf corta en el nombre. La entrada se re-aplica como libre.
+                op->nombre[0] = '\0';
+                op->tamanio = 0;
+                op->primer_bloque = 0;
+            }
             list_add(operaciones_asiento, op);
 
         } else if (strncmp(linea, "OP_FAT:", 7) == 0) {

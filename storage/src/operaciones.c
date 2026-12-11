@@ -28,7 +28,7 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
 
     // Validación de directorio lleno
     if (idx_libre == -1) {
-        log_error(loggerSTOR, "## ERROR - Directorio lleno al intentar guardar: %s", nombre);
+        log_info(loggerSTOR, "## ERROR - Directorio lleno al intentar guardar: %s", nombre);
         pthread_mutex_unlock(&fs->mutex_fs);
         list_destroy_and_destroy_elements(cadena_vieja, free);
         return OP_ERROR_SIN_ESPACIO;
@@ -41,7 +41,7 @@ t_resp_operacion guardar_checkpoint(const char* nombre, const void* datos, uint3
     // Validación de espacio en la FAT
     t_list* bloques = fat_elegir_bloques(bloques_necesarios, cadena_vieja);
     if (!bloques) {
-        log_error(loggerSTOR, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", nombre);
+        log_info(loggerSTOR, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", nombre);
         list_destroy_and_destroy_elements(cadena_vieja, free);
         pthread_mutex_unlock(&fs->mutex_fs);
         return OP_ERROR_SIN_ESPACIO;

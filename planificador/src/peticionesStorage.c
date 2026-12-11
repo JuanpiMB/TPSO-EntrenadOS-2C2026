@@ -13,7 +13,7 @@ bool enviar_eliminar_checkpoint_storage(char* nombre_checkpoint){
     int respuesta = recibir_operacion(storage->socket);
     t_list* args = recibir_paquete(storage->socket);
     list_destroy_and_destroy_elements(args, free);
-    if(respuesta == STOR_PLAN_NO_EXISTE) log_error(loggerPLAN, "El Storage informo que no existe el checkpoint de nombre %s", nombre_checkpoint);
+    if(respuesta == STOR_PLAN_NO_EXISTE) log_warning(loggerPLAN, "El Storage informo que no existe el checkpoint de nombre %s", nombre_checkpoint);
     pthread_mutex_unlock(&mutex_storage);
     
     return (respuesta == STOR_PLAN_RESPUESTA_OK);
@@ -152,7 +152,7 @@ void* hilo_storage(void* arg){
     bool bool_terminar_job = false;
     while(1){
         t_peticion_storage* peticion = cola_bloq_desencolar(&cola_storage);
-        log_info(loggerPLAN, "## (%u) - Peticion a Storage. Operacion: %o Nombre Checkpoint: %s", peticion->jid, peticion->op, peticion->nombre_checkpoint);
+        log_debug(loggerPLAN, "(%u) - Peticion a Storage. Operacion: %d Nombre Checkpoint: %s", peticion->jid, peticion->op, peticion->nombre_checkpoint);
         bool_terminar_job = ejecutar_peticion_storage(peticion);
         if (!bool_terminar_job){
             finalizar_peticion(peticion);
