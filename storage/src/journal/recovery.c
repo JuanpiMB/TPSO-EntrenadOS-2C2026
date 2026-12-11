@@ -17,6 +17,7 @@ static void reaplicar_operaciones(t_list* operaciones) {
         switch (op->tipo) {
             case REC_OP_DIR: {
                 t_directorio_entry* dir = get_tabla_directorio();
+                aplicar_retardo_bloque();
                 // Si el tamaño o primer bloque son > 0, está ocupada (1), si no es un borrado (0)
                 if (op->tamanio > 0 || op->primer_bloque > 0) {
                     dir[op->idx_dir].estado = 1;
@@ -33,6 +34,7 @@ static void reaplicar_operaciones(t_list* operaciones) {
             }
             case REC_OP_FAT: {
                 uint32_t* fat = get_tabla_fat();
+                aplicar_retardo_bloque();
                 fat[op->fat_entrada] = op->fat_valor;
                 break;
             }

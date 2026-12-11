@@ -2,9 +2,19 @@
 
 t_filesystem* fs = NULL;
 
-static void aplicar_retardo_bloque(void) {
+// RETARDO_ACCESO_BLOQUE se aplica a cualquier bloque del volumen:
+// datos, directorio y entradas de la FAT (enunciado, archivo de configuración del Storage)
+void aplicar_retardo_bloque(void) {
     if (configSTOR->retardo_acceso_bloque > 0) {
         usleep(configSTOR->retardo_acceso_bloque * 1000);
+    }
+}
+
+// Al recorrer el directorio, cada vez que se entra a un bloque nuevo cuenta como un acceso
+void acceso_directorio(uint32_t idx_entrada) {
+    uint32_t entradas_por_bloque = configSTOR->tam_bloque / sizeof(t_directorio_entry);
+    if (entradas_por_bloque == 0 || idx_entrada % entradas_por_bloque == 0) {
+        aplicar_retardo_bloque();
     }
 }
 

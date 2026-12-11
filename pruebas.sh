@@ -7,6 +7,7 @@
 #   bash pruebas.sh kill
 #   bash pruebas.sh logs <storage|placa|plani|core N>
 #   bash pruebas.sh borrar-logs
+#   bash pruebas.sh valgrind <prueba> <variante> <modulo> [nro_core]
 #
 # Ejemplos:
 #   bash pruebas.sh 1 fifo storage      # borra el runtime de la prueba y levanta el Storage
@@ -16,6 +17,7 @@
 #   bash pruebas.sh 5 a storage-reinicio # levanta el Storage SIN borrar nada (recuperación)
 #   bash pruebas.sh 5 a plani-verificar  # Planificador con JOURNAL_VERIFICAR_A.asm
 #   bash pruebas.sh 1 fifo reportes      # muestra el archivo de reportes del Logger
+#   bash pruebas.sh valgrind 6 unica placa  # igual que siempre, pero corriendo bajo valgrind
 #
 # Por defecto busca las pruebas en ~/so-deploy/entrenados-pruebas/entregas_finales.
 # Se puede cambiar con la variable PRUEBAS=/otra/ruta.
@@ -31,6 +33,7 @@ Uso:
   bash pruebas.sh kill
   bash pruebas.sh logs <storage|placa|plani|core N>
   bash pruebas.sh borrar-logs
+  bash pruebas.sh valgrind <prueba> <variante> <modulo> [nro_core]
 
 Pruebas y variantes:
   1  fifo | rr | hrrn          (1 Core)
@@ -54,6 +57,8 @@ Otros:
   kill                                            kill -9 al Storage (prueba 5)
   logs <storage|placa|plani|core N>               muestra el log de ese módulo en esta VM
   borrar-logs                                     borra los .log de los módulos en esta VM
+  valgrind <prueba> <variante> <modulo> [n]       levanta el módulo bajo valgrind; el reporte
+                                                  queda en valgrind_<modulo>.log (ver con: logs valgrind <modulo>)
 
 Orden de arranque: storage, placa, plani, core.
 EOF
@@ -61,6 +66,12 @@ EOF
 }
 
 error() { echo "ERROR: $*" >&2; exit 1; }
+
+VALGRIND=0
+if [ "$1" = valgrind ]; then
+    command -v valgrind >/dev/null || error "valgrind no está instalado en esta VM (sudo apt install valgrind)"
+    VALGRIND=1; shift
+fi
 
 [ -d "$PRUEBAS" ] || error "no encuentro las pruebas en $PRUEBAS (¿clonaste entrenados-pruebas dentro de ~/so-deploy?)"
 
@@ -78,17 +89,19 @@ case "$1" in
         exit 0
         ;;
     kill)
-        pid=$(pidof storage) || error "no hay ningún Storage corriendo en esta VM"
+        pid=$(pgrep -f '/storage/bin/storage ') || error "no hay ningún Storage corriendo en esta VM"
         kill -9 $pid && echo "kill -9 al Storage (pid $pid)"
         exit 0
         ;;
     logs)
+        prefijo=""
+        if [ "${2,,}" = valgrind ]; then prefijo="valgrind_"; shift; fi
         case "${2,,}" in
-            storage|placa) archivo="$2.log" ;;
-            plani|planificador) archivo=planificador.log ;;
+            storage|placa) archivo="$prefijo${2,,}.log" ;;
+            plani|planificador) archivo="${prefijo}planificador.log" ;;
             core) [[ "$3" =~ ^[0-9]+$ ]] || error "falta el número de Core: bash pruebas.sh logs core <n>"
-                  archivo="core_$3.log" ;;
-            *) error "uso: bash pruebas.sh logs <storage|placa|plani|core N>" ;;
+                  archivo="${prefijo}core_$3.log" ;;
+            *) error "uso: bash pruebas.sh logs [valgrind] <storage|placa|plani|core N>" ;;
         esac
         [ -f "$PRUEBAS/$archivo" ] || error "no existe $PRUEBAS/$archivo (¿ese módulo corrió en esta VM?)"
         echo "===== $PRUEBAS/$archivo ====="
@@ -97,7 +110,7 @@ case "$1" in
         ;;
     borrar-logs)
         cd "$PRUEBAS" || exit 1
-        rm -fv storage.log placa.log planificador.log core_*.log
+        rm -fv storage.log placa.log planificador.log core_*.log valgrind_*.log
         exit 0
         ;;
     ""|-h|--help|ayuda)
@@ -152,6 +165,15 @@ correr() {
     local modulo="$1"; shift
     local bin="$TP/$modulo/bin/$modulo"
     [ -x "$bin" ] || error "no existe $bin (¿corriste el deploy?)"
+    if [ "$VALGRIND" = 1 ]; then
+        local sufijo="$modulo"
+        [ "$modulo" = core ] && sufijo="core_$NRO_CORE"
+        local log="$PWD/valgrind_$sufijo.log"
+        echo "> valgrind $bin $*"
+        echo "  Reporte de valgrind en $log (se escribe al cortar el módulo)"
+        exec valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes \
+            --log-file="$log" "$bin" "$@"
+    fi
     echo "> $bin $*"
     exec "$bin" "$@"
 }
